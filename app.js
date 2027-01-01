@@ -473,6 +473,14 @@ function bindTabs() {
   $("btn-account").addEventListener("click", () => {
     document.querySelector('.tab-btn[data-tab="settings"]').click();
   });
+  const dockBtn = $("btn-toggle-dock");
+  if (dockBtn) {
+    dockBtn.addEventListener("click", () => {
+      const expanded = $("app").classList.toggle("dock-expanded");
+      dockBtn.textContent = expanded ? "▼ 3D表示を広く戻す" : "▲ パネルを広くする";
+      setTimeout(() => state.engine && state.engine.resize(), 60);
+    });
+  }
 }
 
 // ===== スタジオ =====
@@ -769,6 +777,16 @@ function resizeImageToBase64(file, maxSide) {
   });
 }
 
+async function fetchWithTimeout(url, options, timeoutMs = 20000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function generateAvatarWithGemini() {
   const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
   const extraPrompt = $("ai-extra-prompt").value.trim();
@@ -784,6 +802,7 @@ async function generateAvatarWithGemini() {
   btn.textContent = "✨ Geminiがイラストを解析中...";
   log.classList.remove("hidden");
   log.textContent = `${usePersonalKey ? "管理者APIキー" : "共通AIサーバー"}（${selectedModel}）で解析中...`;
+  log.scrollIntoView({ behavior: "smooth", block: "end" });
 
   try {
     let parsed, usedModel, usageMeta;
@@ -798,15 +817,16 @@ async function generateAvatarWithGemini() {
       }
       let lastErr = "生成失敗";
       for (const m of queue) {
+        log.textContent = `管理者APIキー（${m}）で解析中...`;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, {
+        const res = await fetchWithTimeout(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
           })
-        });
+        }, 20000);
         const json = await res.json().catch(() => ({}));
         if (res.ok) {
           const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -823,7 +843,7 @@ async function generateAvatarWithGemini() {
       }
       if (!parsed) throw new Error(lastErr);
     } else {
-      const res = await fetch(SHARED_AI_PROXY_URL, {
+      const res = await fetchWithTimeout(SHARED_AI_PROXY_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -832,7 +852,7 @@ async function generateAvatarWithGemini() {
           extraPrompt,
           model: selectedModel
         })
-      });
+      }, 25000);
       const json = await res.json().catch(() => ({}));
       if (json.stats) state.workerStats = json.stats;
       if (!res.ok) {
@@ -849,15 +869,17 @@ async function generateAvatarWithGemini() {
     state.engine.setRecipe(recipe);
     syncFormFromRecipe(state.engine.recipe);
     const tokInfo = usageMeta?.totalTokenCount ? ` / ${usageMeta.totalTokenCount} tok` : "";
-    log.textContent = `✅ 生成完了：「${state.engine.recipe.name}」（使用: ${usedModel}${tokInfo}）\n${analysisNote || "3Dアバターに反映しました！マイ代理タブから保存できます。"}`;
-    toast("Geminiで3Dアバターを生成しました！");
+    log.textContent = `✅ 3Dに反映しました！「${state.engine.recipe.name}」（使用: ${usedModel}${tokInfo}）\n${analysisNote || ""}`;
+    toast("Geminiで3Dアバターに反映しました！");
   } catch (err) {
     console.error(err);
-    log.textContent = `❌ エラー: ${err.message}`;
+    const msg = err.name === "AbortError" ? "タイムアウト（応答なし）。モデルを変えるか再試行してください。" : err.message;
+    log.textContent = `❌ エラー: ${msg}`;
     toast("AI生成に失敗しました");
   } finally {
     btn.disabled = false;
     btn.textContent = "✨ Geminiで3Dアバターを生成";
+    setTimeout(() => log.scrollIntoView({ behavior: "smooth", block: "end" }), 80);
   }
 }
 

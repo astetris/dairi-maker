@@ -244,3 +244,25 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
   border-radius: 18px; padding: 16px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
+
+/* === v1.0.4 スクロール見切れ修正＆パネル拡大 === */
+.dock-handle {
+  width: 100%; border: none; border-bottom: 1px solid var(--border);
+  background: rgba(56, 189, 248, 0.08); color: var(--cyan);
+  font-size: 11px; font-weight: 700; padding: 6px 0; cursor: pointer;
+  flex-shrink: 0;
+}
+.panel-scroll {
+  padding-bottom: calc(120px + env(safe-area-inset-bottom, 24px)) !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+#app.dock-expanded #stage-wrap {
+  flex: 0 0 26%; min-height: 22%;
+}
+#app.dock-expanded #control-dock {
+  flex: 1 1 74%;
+}
+.ai-log {
+  max-height: 220px; overflow-y: auto; word-break: break-word;
+}
