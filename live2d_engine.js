@@ -794,10 +794,10 @@ export class DairiLive2DEngine {
     ctx.strokeStyle = skinLine;
     ctx.lineWidth = 3.0;
     ctx.beginPath();
-    ctx.moveTo(-54, -172);
-    ctx.quadraticCurveTo(-50, -82, -68, -32);
+    ctx.moveTo(-46, -168);
+    ctx.quadraticCurveTo(-42, -84, -60, -34);
     ctx.quadraticCurveTo(0, 22, 68, -32);
-    ctx.quadraticCurveTo(50, -82, 54, -172);
+    ctx.quadraticCurveTo(42, -84, 46, -168);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -926,7 +926,7 @@ export class DairiLive2DEngine {
         ctx.translate(s * 56 + yaw * 4, 24);
         ctx.rotate(cordAngle * 0.85 + s * 0.02);
         const len = 216;
-        const bend = cordAngle * 28;
+        const bend = cordAngle * 28 - s * 10;
         ctx.strokeStyle = outLine;
         ctx.lineWidth = 12.0; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(bend * 0.5, len * 0.5, bend, len); ctx.stroke();
@@ -1355,12 +1355,12 @@ export class DairiLive2DEngine {
           { x0: 90,   x1: 164,  tx: 156,  ty: 30 }
         ]
       : [
-          { x0: -166, x1: -106, tx: -166, ty: 30 },
-          { x0: -116, x1: -56,  tx: -124, ty: -10 },
-          { x0: -62,  x1: 18,   tx: 14,   ty: 22 },
-          { x0: -12,  x1: 60,   tx: 44,   ty: -14 },
-          { x0: 52,   x1: 116,  tx: 124,  ty: -12 },
-          { x0: 106,  x1: 166,  tx: 166,  ty: 30 }
+          { x0: -172, x1: -102, tx: -162, ty: 34 },
+          { x0: -122, x1: -52,  tx: -112, ty: -2 },
+          { x0: -68,  x1: 12,   tx: -16,  ty: 26 },
+          { x0: -26,  x1: 48,   tx: 24,   ty: 18 },
+          { x0: 36,   x1: 114,  tx: 102,  ty: -4 },
+          { x0: 98,   x1: 172,  tx: 162,  ty: 34 }
         ];
 
     const traceStrand = (st, dx, dy) => {

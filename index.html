@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>代理メーカー v2.0 | Live2D風 & AI VTuber Studio</title>
-  <link rel="manifest" href="./manifest.json?v=2.1.1" />
+  <link rel="manifest" href="./manifest.json?v=2.2.0" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.1.1" />
+  <link rel="stylesheet" href="./style.css?v=2.2.0" />
   <script type="importmap">
   {
     "imports": {
@@ -28,7 +28,7 @@
         <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
-            <div class="brand-title">代理メーカー <span class="ver-tag">v2.1.1</span></div>
+            <div class="brand-title">代理メーカー <span class="ver-tag">v2.2</span></div>
             <div id="active-avatar-name" class="brand-sub">アステ代理</div>
           </div>
         </div>
@@ -162,6 +162,16 @@
             <button type="button" class="ai-mode-btn" data-ai-mode="paste">📋 コード直貼り生成</button>
           </div>
 
+          <button id="btn-open-model-modal" type="button" class="model-trigger-bar">
+              <div class="mtb-left">
+                <span id="mtb-dot" class="status-dot idle"></span>
+                <div>
+                  <div id="mtb-name" class="mtb-name">auto</div>
+                  <div id="mtb-meta" class="mtb-meta">タップしてモデル選択・疎通テスト</div>
+                </div>
+              </div>
+              <span class="mtb-right">切替 ▾</span>
+            </button>
           <div id="ai-view-api" class="card">
             <p class="hint">2Dイラストを選ぶと、搭載Geminiが髪・瞳・アイライン・ピアス・衣装まで解析して2.5Dアニメ代理に反映します。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
@@ -480,7 +490,39 @@
     </div>
   </div>
 
+
+  <!-- MCメーカー風 AIモデル選択 & モニター モーダル -->
+  <div id="model-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet mc-modal">
+      <div class="mc-header">
+        <div>
+          <div class="mc-title">AIモデル選択 &amp; モニター</div>
+          <div class="mc-sub">利用可否に関わらず全モデル選択OK</div>
+        </div>
+      </div>
+
+      <div class="mc-top-actions">
+        <button id="btn-mc-fetch" type="button" class="mc-action-btn">🔄 モデル一覧取得</button>
+        <button id="btn-mc-test-curr" type="button" class="mc-action-btn">🧪 疎通テスト</button>
+      </div>
+
+      <div id="mc-status-msg" class="mc-status-msg hidden"></div>
+
+      <div class="mc-add-row">
+        <input id="mc-custom-input" type="text" placeholder="例: gemini-3-flash-preview" />
+        <button id="btn-mc-add" type="button" class="mc-add-btn">＋</button>
+      </div>
+
+      <div id="mc-list-label" class="mc-list-label">モデル一覧</div>
+      <div id="mc-model-list" class="mc-model-list"></div>
+
+      <div class="mc-footer">
+        <button id="btn-mc-done" type="button" class="mc-done-btn">完了</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="./app.js?v=2.1.1"></script>
+  <script type="module" src="./app.js?v=2.2.0"></script>
 </body>
 </html>

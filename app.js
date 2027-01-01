@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
 import { FIREBASE_CONFIG } from "./firebase-config.js";
-import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.1.1";
+import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.2.0";
 
 const $ = (id) => document.getElementById(id);
 const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
@@ -149,7 +149,7 @@ async function switchEngineMode(mode) {
     state.engine2d.setActive(false);
     if (!state.engineVrm) {
       $("vrm-status-text").textContent = "VRMエンジンを初期化中...";
-      const mod = await import("./vrm_engine.js?v=2.1.1");
+      const mod = await import("./vrm_engine.js?v=2.2.0");
       state.engineVrm = new mod.DairiVRMEngine($("viewport-vrm"));
       state.engineVrm.setBackground(state.engine2d.recipe.bgTheme);
       $("vrm-status-text").textContent = "準備完了：上のボタンから .vrm ファイルを選んでください";
@@ -239,6 +239,7 @@ function renderUsageMonitor() {
   $("stat-today-reqs").textContent = `${store.totalReqs || 0} 回`;
   $("stat-today-tokens").textContent = `${(store.totalTokens || 0).toLocaleString()} tok`;
   updateModeBadge();
+  syncModelTriggerBar();
 
   const list = $("model-usage-list");
   list.innerHTML = "";
@@ -290,7 +291,7 @@ function renderUsageMonitor() {
 // ===== 初期化 =====
 window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js?v=2.1.1").then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=2.2.0").then((reg) => reg.update()).catch(() => {});
   }
 
   state.engine2d = new DairiLive2DEngine($("viewport-2d"));
@@ -302,6 +303,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   bindSlotControls();
   bindSettingsControls();
   bindAdminControls();
+  bindMcModelModal();
   syncFormFromRecipe(state.engine2d.recipe);
   initFirebase();
   fetchWorkerStatus();
@@ -1178,4 +1180,201 @@ function bindSettingsControls() {
   if ($("btn-list-models")) $("btn-list-models").addEventListener("click", fetchLiveModelList);
   $("btn-refresh-usage").addEventListener("click", () => { fetchWorkerStatus(); toast("使用量を更新しました"); });
   $("btn-reset-local-usage").addEventListener("click", () => { localStorage.removeItem(STORAGE_KEY_USAGE); renderUsageMonitor(); toast("履歴をリセットしました"); });
+}
+
+
+// ===== v2.2.0 MCメーカー風 AIモデル選択 & モニター =====
+const STORAGE_KEY_CUSTOM_MODELS = "dairi_custom_models_v1";
+
+function getAllModelIds() {
+  const custom = (() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM_MODELS) || "[]"); }
+    catch { return []; }
+  })();
+  const base = MODEL_CATALOG.map((m) => m.id);
+  return [...new Set([...base, ...custom])];
+}
+
+function addCustomModelId(id) {
+  const clean = String(id || "").trim();
+  if (!clean) return;
+  const custom = (() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM_MODELS) || "[]"); }
+    catch { return []; }
+  })();
+  if (!custom.includes(clean)) {
+    custom.unshift(clean);
+    localStorage.setItem(STORAGE_KEY_CUSTOM_MODELS, JSON.stringify(custom));
+  }
+}
+
+function getModelStatInfo(modelId) {
+  const store = loadUsageStore();
+  const lm = store.models[modelId] || {};
+  const wm = state.workerStats[modelId] || {};
+  const lastOk = lm.lastOk !== undefined && lm.lastOk !== null ? lm.lastOk : wm.lastOk;
+  const status = lm.lastStatus || wm.lastStatus;
+  const used = Math.max(lm.todayCount || 0, wm.total || 0);
+  const okCount = lm.okCount || (lastOk === true ? 1 : 0);
+  const ms = lm.latencyMs ? `${lm.latencyMs}ms` : "";
+
+  let dot = "idle";
+  let text = "未テスト";
+  if (lastOk === true) { dot = "ok"; text = "利用可能"; }
+  else if (lastOk === false) {
+    if (status === 429) { dot = "warn"; text = "混雑/制限(429)"; }
+    else if (status === 404) { dot = "ng"; text = "未対応(404)"; }
+    else { dot = "ng"; text = `エラー(${status || "ERR"})`; }
+  }
+  const meta = `${text}・使用${used}回(成功${okCount})${ms ? "・" + ms : ""}`;
+  return { dot, text, meta };
+}
+
+function syncModelTriggerBar() {
+  const curr = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
+  const info = getModelStatInfo(curr);
+  if ($("mtb-name")) $("mtb-name").textContent = curr;
+  if ($("mtb-meta")) $("mtb-meta").textContent = info.meta;
+  if ($("mtb-dot")) $("mtb-dot").className = `status-dot ${info.dot}`;
+}
+
+function renderMcModelList() {
+  const list = $("mc-model-list");
+  if (!list) return;
+  const ids = getAllModelIds();
+  const curr = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
+  if ($("mc-list-label")) $("mc-list-label").textContent = `モデル一覧 (${ids.length}件)`;
+  list.innerHTML = "";
+  ids.forEach((id) => {
+    const info = getModelStatInfo(id);
+    const row = document.createElement("div");
+    row.className = `mc-item ${curr === id ? "selected" : ""}`;
+    row.innerHTML = `
+      <div class="mc-item-left">
+        <span class="status-dot ${info.dot}" style="margin-top:4px;"></span>
+        <div>
+          <div class="mc-item-name"></div>
+          <div class="mc-item-meta"></div>
+        </div>
+      </div>
+      <button type="button" class="mc-ping-btn" title="このモデルを疎通テスト">⚡</button>
+    `;
+    row.querySelector(".mc-item-name").textContent = id;
+    row.querySelector(".mc-item-meta").textContent = info.meta;
+    row.addEventListener("click", (e) => {
+      if (e.target.closest(".mc-ping-btn")) return;
+      localStorage.setItem(STORAGE_KEY_MODEL, id);
+      if ($("gemini-model")) {
+        if ([...$("gemini-model").options].some((o) => o.value === id)) $("gemini-model").value = id;
+      }
+      renderMcModelList();
+      syncModelTriggerBar();
+      renderUsageMonitor();
+    });
+    row.querySelector(".mc-ping-btn").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      await pingSpecificModelInModal(id);
+    });
+    list.appendChild(row);
+  });
+}
+
+async function pingSpecificModelInModal(modelId) {
+  const msg = $("mc-status-msg");
+  if (msg) { msg.classList.remove("hidden"); msg.textContent = `${modelId} の疎通テスト中...`; }
+  const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+  const t0 = performance.now();
+  try {
+    let ok = false, status = 0, usage = null, errText = "";
+    if (apiKey) {
+      const target = modelId === "auto" ? "gemini-3.5-flash-lite" : modelId;
+      const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: "OK" }] }], generationConfig: { maxOutputTokens: 8 } })
+      }, 15000);
+      const json = await res.json().catch(() => ({}));
+      ok = res.ok; status = res.status; usage = json.usageMetadata || null; errText = json.error?.message || "";
+    } else {
+      const res = await fetchWithTimeout(SHARED_AI_PROXY_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ping", model: modelId })
+      }, 15000);
+      const json = await res.json().catch(() => ({}));
+      if (json.stats) state.workerStats = json.stats;
+      ok = res.ok && json.ok; status = res.status; usage = json.usage || null; errText = json.error || "";
+    }
+    const ms = Math.round(performance.now() - t0);
+    // latencyMs & okCount も記録
+    const store = loadUsageStore();
+    if (!store.models[modelId]) store.models[modelId] = { hits: [], todayCount: 0, okCount: 0, tokens: 0 };
+    const m = store.models[modelId];
+    m.todayCount = (m.todayCount || 0) + 1;
+    if (ok) m.okCount = (m.okCount || 0) + 1;
+    m.lastOk = ok; m.lastStatus = status; m.latencyMs = ms; m.lastError = String(errText).slice(0, 100);
+    localStorage.setItem(STORAGE_KEY_USAGE, JSON.stringify(store));
+    if (msg) msg.textContent = ok ? `🟢 ${modelId} 利用可能（${ms}ms）` : `🔴 ${modelId} 不可 (${status})`;
+  } catch (err) {
+    if (msg) msg.textContent = `❌ ${modelId} 通信エラー`;
+  }
+  renderMcModelList();
+  syncModelTriggerBar();
+  renderUsageMonitor();
+}
+
+function bindMcModelModal() {
+  const openBtn = $("btn-open-model-modal");
+  if (openBtn) {
+    openBtn.addEventListener("click", () => {
+      renderMcModelList();
+      $("model-modal").classList.remove("hidden");
+    });
+  }
+  if ($("btn-mc-done")) $("btn-mc-done").addEventListener("click", () => $("model-modal").classList.add("hidden"));
+  if ($("model-modal")) $("model-modal").addEventListener("click", (e) => { if (e.target === $("model-modal")) $("model-modal").classList.add("hidden"); });
+
+  if ($("btn-mc-add")) {
+    $("btn-mc-add").addEventListener("click", () => {
+      const val = ($("mc-custom-input").value || "").trim();
+      if (!val) return;
+      addCustomModelId(val);
+      localStorage.setItem(STORAGE_KEY_MODEL, val);
+      $("mc-custom-input").value = "";
+      renderMcModelList();
+      syncModelTriggerBar();
+      toast(`モデル ${val} を追加して選択しました`);
+    });
+  }
+
+  if ($("btn-mc-test-curr")) {
+    $("btn-mc-test-curr").addEventListener("click", () => {
+      pingSpecificModelInModal(localStorage.getItem(STORAGE_KEY_MODEL) || "auto");
+    });
+  }
+
+  if ($("btn-mc-fetch")) {
+    $("btn-mc-fetch").addEventListener("click", async () => {
+      const msg = $("mc-status-msg");
+      const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+      if (!apiKey) {
+        if (msg) { msg.classList.remove("hidden"); msg.textContent = "ℹ️ 管理者ページに自分のAPIキーを入れると実在全件を取得できます"; }
+        return;
+      }
+      if (msg) { msg.classList.remove("hidden"); msg.textContent = "📡 モデル一覧を取得中..."; }
+      try {
+        const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {}, 15000);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
+        const ids = (json.models || [])
+          .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+          .map((m) => String(m.name || "").replace(/^models\//, ""))
+          .filter((id) => /gemini|gemma/i.test(id));
+        ids.forEach((id) => addCustomModelId(id));
+        renderMcModelList();
+        if (msg) msg.textContent = `✅ ${ids.length}件の実在モデルを取得しました！`;
+      } catch (err) {
+        if (msg) msg.textContent = `❌ 取得失敗: ${err.message}`;
+      }
+    });
+  }
+  syncModelTriggerBar();
 }
