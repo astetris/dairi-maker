@@ -266,3 +266,44 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .ai-log {
   max-height: 220px; overflow-y: auto; word-break: break-word;
 }
+
+/* === v1.1.0 パネル拡大＆AIモード切替＆スクロール修正 === */
+.dock-handle {
+  width: 100%; border: none; border-bottom: 1px solid var(--border);
+  background: rgba(56, 189, 248, 0.08); color: var(--cyan);
+  font-size: 11px; font-weight: 700; padding: 6px 0; cursor: pointer;
+  flex-shrink: 0;
+}
+.panel-scroll {
+  padding-bottom: calc(130px + env(safe-area-inset-bottom, 24px)) !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+#app.dock-expanded #stage-wrap {
+  flex: 0 0 28%; min-height: 24%;
+}
+#app.dock-expanded #control-dock {
+  flex: 1 1 72%;
+}
+.ai-log {
+  max-height: 220px; overflow-y: auto; word-break: break-word;
+}
+.mode-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  margin: 8px 0 10px; padding: 4px;
+  background: rgba(9, 11, 20, 0.65); border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ai-mode-btn {
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 700; padding: 9px 6px; border-radius: 9px; cursor: pointer;
+  transition: 0.16s;
+}
+.ai-mode-btn.active {
+  background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(168,85,247,0.28));
+  color: #fff; border-color: var(--cyan);
+}
+#ai-paste-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.45;
+}

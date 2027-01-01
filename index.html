@@ -105,14 +105,21 @@
           </div>
         </section>
 
-        <!-- 2. AI 3D化タブ -->
+        <!-- 2. AI 3D化タブ（搭載AI / コード直貼り 切替） -->
         <section id="panel-ai" class="panel">
           <div class="row-between">
-            <div class="section-title" style="margin:0;">2Dイラストから3Dアバター生成</div>
+            <div class="section-title" style="margin:0;">生成方式を選択</div>
             <span id="ai-active-mode-badge" class="badge-mini">共通AI</span>
           </div>
-          <div class="card" style="margin-top:8px;">
-            <p class="hint">自分の立ち絵・代理イラストを選ぶと、Geminiが髪型・目・服装・アクセ・雰囲気を解析して動く3Dアバターに組み上げます。</p>
+
+          <div class="mode-switch">
+            <button type="button" class="ai-mode-btn active" data-ai-mode="api">☁️ 搭載AIで自動生成</button>
+            <button type="button" class="ai-mode-btn" data-ai-mode="paste">📋 コード直貼り生成</button>
+          </div>
+
+          <!-- 方式A: 搭載キーのGemini（API経由） -->
+          <div id="ai-view-api" class="card">
+            <p class="hint">イラストを選ぶと、搭載されたGemini（共通AI／管理者キー）が自動で特徴を解析して3D化します。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
               <img id="ai-preview-img" class="hidden" alt="プレビュー" />
               <div id="ai-drop-text">
@@ -126,8 +133,26 @@
             <label class="field-label" for="ai-extra-prompt">追加のこだわり・イメージ指示（任意）</label>
             <textarea id="ai-extra-prompt" rows="3" placeholder="例：サイバーパンク風に、左目だけ水色のオッドアイ、下の縁がないメガネを付けて"></textarea>
 
-            <button id="btn-ai-generate" class="primary-btn full">✨ Geminiで3Dアバターを生成</button>
+            <button id="btn-ai-generate" class="primary-btn full">✨ 搭載Geminiで3Dアバターを生成</button>
             <div id="ai-log" class="ai-log hidden"></div>
+          </div>
+
+          <!-- 方式B: Geminiチャット出力コード直貼り（制限・混雑ゼロ） -->
+          <div id="ai-view-paste" class="card hidden">
+            <p class="hint">API制限・混雑エラーなし！下のプロンプトをコピーして普段のGeminiにイラストと一緒に送り、返ってきたコードをここに貼るだけで3D化できます。</p>
+
+            <button id="btn-copy-prompt" type="button" class="secondary-btn full" style="margin-top:0; margin-bottom:10px;">
+              📋 Geminiチャット用プロンプトをコピー
+            </button>
+
+            <label class="field-label" for="ai-paste-input">Geminiが出力したコード（返答まるごと貼付OK）</label>
+            <textarea id="ai-paste-input" rows="6" placeholder='{"name": "アステ", "hairColor": "#1e2238", ...}'></textarea>
+
+            <div class="btn-row" style="margin-top:10px;">
+              <button id="btn-apply-paste" type="button" class="primary-btn">🚀 コードから3D生成</button>
+              <button id="btn-clear-paste" type="button" class="secondary-btn" style="flex:0 0 84px;">クリア</button>
+            </div>
+            <div id="ai-paste-log" class="ai-log hidden"></div>
           </div>
         </section>
 
@@ -144,7 +169,7 @@
               <label>ひとこと設定<input id="c-tagline" type="text" maxlength="40" /></label>
             </div>
 
-            <div class="sub-heading">ヘア＆肌</div>
+            <div class="sub-heading">ヘア＆肌・フェイス</div>
             <div class="form-grid">
               <label>髪型
                 <select id="c-hair-style">
@@ -168,6 +193,15 @@
               <label>髪色（メイン）<input id="c-hair-color" type="color" /></label>
               <label>髪色（インナー/先）<input id="c-hair-sub" type="color" /></label>
               <label>肌色<input id="c-skin" type="color" /></label>
+              <label>ほっぺマーク
+                <select id="c-cheek-mark">
+                  <option value="none">なし</option>
+                  <option value="lines">斜め線マーク</option>
+                  <option value="bandaid">絆創膏</option>
+                  <option value="heart">ミニハート</option>
+                  <option value="star">ミニ星</option>
+                </select>
+              </label>
               <label class="check-inline"><input id="c-ahoge" type="checkbox" /> アホ毛あり</label>
             </div>
 
@@ -217,6 +251,16 @@
                 </select>
               </label>
               <label>メガネ色<input id="c-glasses-color" type="color" /></label>
+              <label>ピアス
+                <select id="c-earring">
+                  <option value="none">なし</option>
+                  <option value="diamond_left">ダイヤ（片耳）</option>
+                  <option value="diamond">ダイヤ（両耳）</option>
+                  <option value="ring">リングピアス</option>
+                  <option value="cross">クロス（片耳）</option>
+                </select>
+              </label>
+              <label>ピアス色<input id="c-earring-color" type="color" /></label>
               <label>ヘッドアクセ
                 <select id="c-headwear">
                   <option value="none">なし</option>
@@ -261,7 +305,7 @@
           <div id="slots-grid" class="slots-grid"></div>
         </section>
 
-        <!-- 5. 設定＆アカウントタブ（一般ユーザー向けスッキリ版） -->
+        <!-- 5. 設定＆アカウントタブ -->
         <section id="panel-settings" class="panel">
           <div class="section-title">アカウント＆クラウド同期（Firebase）</div>
           <div id="firebase-warn" class="warn-box hidden">
@@ -294,7 +338,7 @@
             <button id="btn-logout" class="danger-btn full" style="margin-top:10px;">ログアウト</button>
           </div>
 
-          <div class="section-title">AI モデル設定（APIキー設定不要）</div>
+          <div class="section-title">搭載AI モデル設定（APIキー設定不要）</div>
           <div class="card">
             <p class="hint">共通AIサーバー経由ですぐ使えます。通常は「⚡ 自動リレー」のままがおすすめです。</p>
             <label class="field-label">使用モデル（全モデル選択可能）
@@ -329,7 +373,7 @@
     </aside>
   </div>
 
-  <!-- 隠し管理者ページ（モーダル） -->
+  <!-- 隠し管理者ページ（左上ロゴ5回タップ） -->
   <div id="admin-modal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="row-between" style="margin-bottom:10px;">
@@ -337,14 +381,12 @@
         <button id="btn-admin-close" class="mini-btn">✕ 閉じる</button>
       </div>
 
-      <!-- ロック画面 -->
       <div id="admin-lock-view" class="card">
         <p class="hint">管理者パスコードを入力してください。</p>
         <input id="admin-pass-input" type="password" placeholder="パスコード" />
         <button id="btn-admin-unlock" class="primary-btn full">ロック解除</button>
       </div>
 
-      <!-- 解除後の管理者メニュー -->
       <div id="admin-main-view" class="hidden">
         <div class="card">
           <div class="row-between" style="margin-bottom:6px;">

@@ -5,6 +5,7 @@ export const DEFAULT_RECIPE = {
   tagline: "近未来スタジオの相棒",
   skinColor: "#fde6d8",
   blushColor: "#ff8aa8",
+  cheekMark: "none",
   hairStyle: "wolf",
   bangsStyle: "parted",
   hairColor: "#242c44",
@@ -20,11 +21,14 @@ export const DEFAULT_RECIPE = {
   outfitAccentColor: "#38bdf8",
   glasses: "underrim",
   glassesColor: "#cbd5e1",
+  earring: "none",
+  earringColor: "#ef4444",
   headwear: "headphones",
   headwearColor: "#38bdf8",
   neckwear: "choker",
   bgTheme: "cyber",
-  auraColor: "#38bdf8"
+  auraColor: "#38bdf8",
+  customParts: []
 };
 
 function createToonGradient() {
@@ -48,7 +52,6 @@ export class DairiAvatarEngine {
     this.autoBlink = true;
     this.demoTalk = false;
 
-    // トラッキング目標値と現在値
     this.target = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, mouth: 0, smile: 0, gazeX: 0, gazeY: 0 };
     this.curr = { yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, mouth: 0, smile: 0, gazeX: 0, gazeY: 0 };
     this.spring = { vx: 0, vy: 0, x: 0, y: 0 };
@@ -81,7 +84,6 @@ export class DairiAvatarEngine {
 
     this.gradientMap = createToonGradient();
 
-    // ライティング（アニメ調3点照明）
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e1b4b, 0.95);
     this.scene.add(hemi);
 
@@ -114,7 +116,7 @@ export class DairiAvatarEngine {
   }
 
   _toon(color, emissive = null, emissiveIntensity = 0) {
-    const opts = { color: new THREE.Color(color), gradientMap: this.gradientMap };
+    const opts = { color: new THREE.Color(color || "#ffffff"), gradientMap: this.gradientMap };
     if (emissive) {
       opts.emissive = new THREE.Color(emissive);
       opts.emissiveIntensity = emissiveIntensity;
@@ -133,6 +135,7 @@ export class DairiAvatarEngine {
 
   setRecipe(newRecipe) {
     this.recipe = { ...DEFAULT_RECIPE, ...newRecipe };
+    if (!Array.isArray(this.recipe.customParts)) this.recipe.customParts = [];
     this._buildAvatar();
     this._buildEnvironment();
   }
@@ -191,18 +194,15 @@ export class DairiAvatarEngine {
     this.torsoGroup = new THREE.Group();
     this.rootGroup.add(this.torsoGroup);
 
-    // 首
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.28, 20), skinMat);
     neck.position.set(0, 0.94, -0.02);
     this.torsoGroup.add(neck);
 
-    // ベース胴体
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.95, 24), out1);
     body.scale.set(1.18, 1, 0.68);
     body.position.set(0, 0.42, -0.02);
     this.torsoGroup.add(body);
 
-    // 肩と腕
     [-1, 1].forEach((s) => {
       const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), out1);
       shoulder.position.set(s * 0.34, 0.76, -0.02);
@@ -214,7 +214,6 @@ export class DairiAvatarEngine {
       this.torsoGroup.add(arm);
     });
 
-    // 衣装ディテール
     if (r.outfitStyle === "cyber_jacket") {
       const inner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.32), out2);
       inner.position.set(0, 0.48, 0.08);
@@ -236,7 +235,7 @@ export class DairiAvatarEngine {
         this.torsoGroup.add(stripe);
       });
     } else if (r.outfitStyle === "hoodie") {
-      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 12, 24), out1);
+      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.075, 12, 24), out1);
       hood.rotation.x = Math.PI / 2.2;
       hood.position.set(0, 0.85, -0.05);
       this.torsoGroup.add(hood);
@@ -269,7 +268,6 @@ export class DairiAvatarEngine {
       this.torsoGroup.add(print);
     }
 
-    // 首元アクセ
     if (r.neckwear === "choker") {
       const ch = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 10, 24), this._toon("#111827"));
       ch.rotation.x = Math.PI / 2;
@@ -295,7 +293,6 @@ export class DairiAvatarEngine {
     this.headPivot.position.set(0, 1.04, 0);
     this.rootGroup.add(this.headPivot);
 
-    // アニメ調の輪郭ヘッド（顎を少しシャープに成形）
     const headGeo = new THREE.SphereGeometry(0.42, 36, 32);
     const pos = headGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -313,7 +310,6 @@ export class DairiAvatarEngine {
     headMesh.position.set(0, 0.36, 0);
     this.headPivot.add(headMesh);
 
-    // 耳
     [-1, 1].forEach((s) => {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), skinMat);
       ear.scale.set(0.55, 1.15, 0.75);
@@ -321,7 +317,35 @@ export class DairiAvatarEngine {
       this.headPivot.add(ear);
     });
 
-    // 動的アニメ顔メッシュ（ヘッド前面にフィットする曲面パッチ）
+    // ピアス
+    if (r.earring && r.earring !== "none") {
+      const eMat = this._toon(r.earringColor || "#ef4444", r.earringColor || "#ef4444", 0.35);
+      const sides = (r.earring === "diamond_left" || r.earring === "cross") ? [-1] : [-1, 1];
+      sides.forEach((s) => {
+        const ep = new THREE.Group();
+        ep.position.set(s * 0.405, 0.24, 0.02);
+        if (r.earring === "diamond" || r.earring === "diamond_left") {
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), eMat);
+          gem.scale.set(0.7, 1.25, 0.5);
+          gem.position.y = -0.045;
+          ep.add(gem);
+        } else if (r.earring === "ring") {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.01, 8, 20), eMat);
+          ring.rotation.y = Math.PI / 2;
+          ring.position.y = -0.035;
+          ep.add(ring);
+        } else if (r.earring === "cross") {
+          const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.095, 0.016), eMat);
+          const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.016, 0.016), eMat);
+          vBar.position.y = -0.05;
+          hBar.position.y = -0.035;
+          ep.add(vBar, hBar);
+        }
+        this.headPivot.add(ep);
+        this.swayParts.push({ obj: ep, baseZ: 0, factor: 1.1 });
+      });
+    }
+
     const faceGeo = new THREE.SphereGeometry(0.432, 28, 24, -Math.PI * 0.34, Math.PI * 0.68, Math.PI * 0.26, Math.PI * 0.56);
     const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTex, transparent: true, depthWrite: false });
     const faceMesh = new THREE.Mesh(faceGeo, faceMat);
@@ -334,12 +358,10 @@ export class DairiAvatarEngine {
     hairGroup.position.set(0, 0.36, 0);
     this.headPivot.add(hairGroup);
 
-    // 頭頂ベース
     const crown = new THREE.Mesh(new THREE.SphereGeometry(0.455, 28, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
     crown.position.set(0, 0.03, -0.02);
     hairGroup.add(crown);
 
-    // 前髪
     const bangCount = r.bangsStyle === "straight" ? 7 : 5;
     for (let i = 0; i < bangCount; i++) {
       const u = (i / (bangCount - 1)) - 0.5;
@@ -355,7 +377,6 @@ export class DairiAvatarEngine {
       hairGroup.add(strand);
     }
 
-    // サイドのもみあげ（物理揺れ）
     [-1, 1].forEach((s) => {
       const sidePivot = new THREE.Group();
       sidePivot.position.set(s * 0.38, 0.14, 0.12);
@@ -374,7 +395,6 @@ export class DairiAvatarEngine {
       this.swayParts.push({ obj: sidePivot, baseZ: s * 0.06, factor: 0.55 });
     });
 
-    // 後ろ髪バリエーション
     const backPivot = new THREE.Group();
     backPivot.position.set(0, 0.06, -0.18);
     hairGroup.add(backPivot);
@@ -433,7 +453,6 @@ export class DairiAvatarEngine {
       backPivot.add(back);
     }
 
-    // アホ毛
     if (r.ahoge) {
       const ahogePivot = new THREE.Group();
       ahogePivot.position.set(0.02, 0.47, 0.02);
@@ -534,6 +553,34 @@ export class DairiAvatarEngine {
       }
     }
 
+    // ===== 自由3Dカスタムパーツ（Geminiコード直貼り拡張用） =====
+    if (Array.isArray(r.customParts)) {
+      const clamp = THREE.MathUtils.clamp;
+      r.customParts.slice(0, 16).forEach((p) => {
+        if (!p || typeof p !== "object") return;
+        let geo;
+        switch (p.shape) {
+          case "box": geo = new THREE.BoxGeometry(0.2, 0.2, 0.2); break;
+          case "cone": geo = new THREE.ConeGeometry(0.12, 0.28, 12); break;
+          case "cylinder": geo = new THREE.CylinderGeometry(0.08, 0.08, 0.25, 14); break;
+          case "torus": geo = new THREE.TorusGeometry(0.14, 0.03, 10, 24); break;
+          case "octahedron": geo = new THREE.OctahedronGeometry(0.12); break;
+          default: geo = new THREE.SphereGeometry(0.12, 16, 14); break;
+        }
+        const mat = this._toon(p.color || "#38bdf8", p.emissive ? (p.color || "#38bdf8") : null, p.emissive ? 0.6 : 0);
+        const mesh = new THREE.Mesh(geo, mat);
+        const posArr = Array.isArray(p.pos) ? p.pos : [0, 0.5, 0];
+        const sclArr = Array.isArray(p.scale) ? p.scale : [1, 1, 1];
+        const rotArr = Array.isArray(p.rot) ? p.rot : [0, 0, 0];
+        mesh.position.set(clamp(Number(posArr[0]) || 0, -1.5, 1.5), clamp(Number(posArr[1]) || 0, -1.5, 2.0), clamp(Number(posArr[2]) || 0, -1.5, 1.5));
+        mesh.scale.set(clamp(Number(sclArr[0]) || 1, 0.1, 4), clamp(Number(sclArr[1]) || 1, 0.1, 4), clamp(Number(sclArr[2]) || 1, 0.1, 4));
+        mesh.rotation.set(Number(rotArr[0]) || 0, Number(rotArr[1]) || 0, Number(rotArr[2]) || 0);
+        const parent = p.attach === "torso" ? this.torsoGroup : this.headPivot;
+        parent.add(mesh);
+        if (p.sway) this.swayParts.push({ obj: mesh, baseZ: mesh.rotation.z, factor: 0.6 });
+      });
+    }
+
     this._drawFace();
   }
 
@@ -548,19 +595,13 @@ export class DairiAvatarEngine {
       return;
     }
 
-    const bgColors = {
-      cyber: "#090d1c",
-      studio: "#141824",
-      pastel: "#e0e7ff",
-      night: "#050712"
-    };
+    const bgColors = { cyber: "#090d1c", studio: "#141824", pastel: "#e0e7ff", night: "#050712" };
     this.scene.background = new THREE.Color(bgColors[theme] || "#090d1c");
 
     if (theme === "cyber") {
       const grid = new THREE.GridHelper(16, 28, aura, 0x1e293b);
       grid.position.y = -0.2;
       this.envGroup.add(grid);
-
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(1.55, 0.015, 8, 48),
         new THREE.MeshBasicMaterial({ color: aura, transparent: true, opacity: 0.42 })
@@ -569,7 +610,6 @@ export class DairiAvatarEngine {
       this.envGroup.add(ring);
     }
 
-    // 浮遊パーティクル
     const count = theme === "night" ? 120 : 55;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -595,7 +635,6 @@ export class DairiAvatarEngine {
     const c = this.curr;
     ctx.clearRect(0, 0, 512, 512);
 
-    // ほっぺのチーク
     const blushAlpha = this.expression === "shy" ? 0.65 : this.expression === "happy" ? 0.42 : 0.22;
     [138, 374].forEach((bx) => {
       const grad = ctx.createRadialGradient(bx, 305, 6, bx, 305, 44);
@@ -609,7 +648,40 @@ export class DairiAvatarEngine {
     });
     ctx.globalAlpha = 1;
 
-    // 目の描画関数
+    // ほっぺマーク
+    if (r.cheekMark && r.cheekMark !== "none") {
+      ctx.save();
+      if (r.cheekMark === "lines") {
+        ctx.strokeStyle = "#d96b78";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        for (let i = 0; i < 4; i++) {
+          const lx = 122 + i * 11;
+          ctx.beginPath();
+          ctx.moveTo(lx + 4, 294);
+          ctx.lineTo(lx - 3, 314);
+          ctx.stroke();
+        }
+      } else if (r.cheekMark === "bandaid") {
+        ctx.translate(142, 306);
+        ctx.rotate(-0.18);
+        ctx.fillStyle = "#f5d0a9";
+        ctx.strokeStyle = "#c99b6d";
+        ctx.lineWidth = 3;
+        ctx.fillRect(-26, -10, 52, 20);
+        ctx.strokeRect(-26, -10, 52, 20);
+      } else if (r.cheekMark === "heart") {
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 26px sans-serif";
+        ctx.fillText("♥", 128, 316);
+      } else if (r.cheekMark === "star") {
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillText("★", 126, 316);
+      }
+      ctx.restore();
+    }
+
     const drawEye = (cx, isLeft) => {
       const blink = Math.min(1, Math.max(0, isLeft ? c.blinkL : c.blinkR));
       const color = isLeft ? r.eyeColorLeft : r.eyeColorRight;
@@ -619,7 +691,6 @@ export class DairiAvatarEngine {
       ctx.save();
       ctx.translate(cx, 232);
 
-      // 笑顔閉眼 or 完全まばたき
       if (this.expression === "happy" || blink > 0.82) {
         ctx.strokeStyle = "#1e1b2e";
         ctx.lineWidth = 10;
@@ -636,17 +707,14 @@ export class DairiAvatarEngine {
         return;
       }
 
-      // 開き具合スケール
       const openY = Math.max(0.12, 1 - blink) * (this.expression === "smug" ? 0.68 : this.expression === "surprised" ? 1.12 : 1.0);
       ctx.scale(1, openY);
 
-      // 白目
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.ellipse(0, 0, 40, 44, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 虹彩クリッピング
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(0, 0, 39, 43, 0, 0, Math.PI * 2);
@@ -654,20 +722,18 @@ export class DairiAvatarEngine {
 
       const irisGrad = ctx.createLinearGradient(0, -34, 0, 36);
       irisGrad.addColorStop(0, "#0f172a");
-      irisGrad.addColorStop(0.35, color);
+      irisGrad.addColorStop(0.35, color || "#38bdf8");
       irisGrad.addColorStop(1, "#ffffff");
       ctx.fillStyle = irisGrad;
       ctx.beginPath();
       ctx.ellipse(gx, gy + 2, 26, 32, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 瞳孔
       ctx.fillStyle = "#0b1020";
       ctx.beginPath();
       ctx.ellipse(gx, gy + 2, 11, 14, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // ハイライト
       ctx.fillStyle = "#ffffff";
       if (r.eyeHighlightStyle === "cyber") {
         ctx.strokeStyle = "#ffffff";
@@ -696,7 +762,6 @@ export class DairiAvatarEngine {
       }
       ctx.restore();
 
-      // 上まつげ（目の形で角度変化）
       ctx.strokeStyle = "#181825";
       ctx.lineWidth = 11;
       ctx.lineCap = "round";
@@ -709,7 +774,6 @@ export class DairiAvatarEngine {
 
       ctx.restore();
 
-      // 眉
       ctx.save();
       ctx.strokeStyle = r.hairColor || "#242c44";
       ctx.lineWidth = 7;
@@ -726,13 +790,11 @@ export class DairiAvatarEngine {
     drawEye(172, true);
     drawEye(340, false);
 
-    // 鼻（アニメ調の小さな影）
     ctx.fillStyle = "rgba(120, 75, 65, 0.35)";
     ctx.beginPath();
     ctx.ellipse(256, 294, 4, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 口（声量＆表情連動）
     const open = Math.min(1, Math.max(0, c.mouth));
     ctx.save();
     ctx.translate(256, 354);
@@ -748,7 +810,6 @@ export class DairiAvatarEngine {
       ctx.ellipse(0, 0, mw, mh, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // 舌
       ctx.fillStyle = "#fb7185";
       ctx.beginPath();
       ctx.ellipse(0, mh * 0.45, mw * 0.62, mh * 0.42, 0, 0, Math.PI * 2);
@@ -798,7 +859,6 @@ export class DairiAvatarEngine {
     const dt = Math.min(0.05, this.clock.getDelta());
     const t = this.clock.elapsedTime;
 
-    // 自動まばたき（カメラOFF時）
     if (this.autoBlink) {
       this.blinkTimer -= dt;
       if (this.blinkTimer <= 0) {
@@ -815,19 +875,16 @@ export class DairiAvatarEngine {
       }
     }
 
-    // しゃべるデモ
     if (this.demoTalk) {
       this.target.mouth = Math.max(0, Math.sin(t * 14) * 0.45 + Math.sin(t * 23) * 0.3 + 0.25);
     }
 
-    // スムージング補間
     const lerp = 1 - Math.exp(-14 * dt);
     const prevYaw = this.curr.yaw;
     for (const k of Object.keys(this.curr)) {
       this.curr[k] += (this.target[k] - this.curr[k]) * lerp;
     }
 
-    // 呼吸と頭の回転
     const breath = Math.sin(t * 2.1) * 0.018;
     const talkBounce = this.curr.mouth * 0.025;
     this.rootGroup.position.y = breath + talkBounce;
@@ -840,7 +897,6 @@ export class DairiAvatarEngine {
       this.torsoGroup.rotation.z = this.curr.roll * 0.22;
     }
 
-    // 髪・揺れ物のバネ物理
     const yawVel = (this.curr.yaw - prevYaw) / Math.max(0.008, dt);
     this.spring.vx += (-yawVel * 0.25 - this.spring.x * 28 - this.spring.vx * 6.5) * dt;
     this.spring.x += this.spring.vx * dt;

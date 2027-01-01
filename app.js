@@ -17,11 +17,11 @@ const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
 const ADMIN_PASSCODE = "dairi-admin";
 const STORAGE_KEY_API = "dairi_gemini_api_key";
 const STORAGE_KEY_MODEL = "dairi_gemini_model";
+const STORAGE_KEY_AI_MODE = "dairi_ai_gen_mode";
 const STORAGE_KEY_LOCAL_SLOTS = "dairi_local_slots_v1";
 const STORAGE_KEY_USAGE = "dairi_model_usage_v1";
 const STORAGE_KEY_MIGRATED_103 = "dairi_migrated_v103";
 
-// 使えるモデルも使えないモデル(無料枠0)も全網羅カタログ
 const MODEL_CATALOG = [
   { id: "auto", label: "⚡ 自動リレー（無料枠モデルを自動選択・推奨）", group: "auto", rpmLimit: 55, freeAvailable: true },
   { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（高精度 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
@@ -44,14 +44,15 @@ const MODEL_CATALOG = [
   { id: "deep-research-pro-preview", label: "Deep Research Pro Preview（無料枠 0）", group: "paid", rpmLimit: 0, freeAvailable: false }
 ];
 
-const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文から3D VTuberアバターの設計JSONを作る専門家です。
-必ず次のJSONスキーマのみを厳密に返してください（マークダウンや余分な文章は不要）。
+const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文から「代理メーカー」用の3D VTuberアバター設計JSONを作る専門家です。
+以下のJSON形式のみを厳密に出力してください（余分な解説文は不要）。
 {
   "name": "日本語のキャラ名または代理名(15文字以内)",
-  "tagline": "キャラの雰囲気を表す短いフレーズ(25文字以内)",
-  "analysisNote": "イラストから読み取った特徴の簡潔な日本語コメント(80文字以内)",
+  "tagline": "雰囲気を表す短いフレーズ(25文字以内)",
+  "analysisNote": "イラストから読み取った特徴のコメント(80文字以内)",
   "skinColor": "#HEX",
   "blushColor": "#HEX",
+  "cheekMark": "none | lines | bandaid | heart | star",
   "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
   "bangsStyle": "parted | straight | side | asymmetric",
   "hairColor": "#HEX",
@@ -67,11 +68,50 @@ const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文�
   "outfitAccentColor": "#HEX",
   "glasses": "none | underrim | round | square | cyber_visor",
   "glassesColor": "#HEX",
+  "earring": "none | diamond_left | diamond | ring | cross",
+  "earringColor": "#HEX",
   "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
   "headwearColor": "#HEX",
   "neckwear": "none | choker | scarf | tie",
   "bgTheme": "cyber | studio | pastel | night",
-  "auraColor": "#HEX"
+  "auraColor": "#HEX",
+  "customParts": []
+}`;
+
+const PASTE_PROMPT_TEMPLATE = `添付したキャラクターイラスト（または以下のイメージ）を「代理メーカー」の3DアバターにするためのJSONコードを作ってください。
+以下のJSONスキーマで、コードブロック（json）だけ出力してください。
+特徴的な小物（髪飾り・バッジ・浮遊オーブなど）があれば customParts に最大8個まで追加してOKです（各要素: {"attach":"head または torso","shape":"sphere|box|cone|cylinder|torus|octahedron","color":"#HEX","pos":[x,y,z],"scale":[x,y,z],"rot":[rx,ry,rz],"emissive":false,"sway":false}）。
+
+{
+  "name": "キャラ名(15文字以内)",
+  "tagline": "短い説明(25文字以内)",
+  "analysisNote": "再現ポイント(80文字以内)",
+  "skinColor": "#HEX",
+  "blushColor": "#HEX",
+  "cheekMark": "none | lines | bandaid | heart | star",
+  "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
+  "bangsStyle": "parted | straight | side | asymmetric",
+  "hairColor": "#HEX",
+  "hairSubColor": "#HEX",
+  "ahoge": true,
+  "eyeShape": "round | sharp | droopy | cat",
+  "eyeColorLeft": "#HEX",
+  "eyeColorRight": "#HEX",
+  "eyeHighlightStyle": "circle | star | cyber | heart",
+  "outfitStyle": "cyber_jacket | hoodie | blazer | sailor | tshirt",
+  "outfitPrimaryColor": "#HEX",
+  "outfitSecondaryColor": "#HEX",
+  "outfitAccentColor": "#HEX",
+  "glasses": "none | underrim | round | square | cyber_visor",
+  "glassesColor": "#HEX",
+  "earring": "none | diamond_left | diamond | ring | cross",
+  "earringColor": "#HEX",
+  "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
+  "headwearColor": "#HEX",
+  "neckwear": "none | choker | scarf | tie",
+  "bgTheme": "cyber | studio | pastel | night",
+  "auraColor": "#HEX",
+  "customParts": []
 }`;
 
 const state = {
@@ -84,6 +124,7 @@ const state = {
   activeSlotId: null,
   selectedImageB64: null,
   selectedImageMime: "image/jpeg",
+  aiGenMode: "api",
   workerStats: {},
   adminUnlocked: false,
   brandTapCount: 0,
@@ -171,7 +212,11 @@ function getSelectedModelId() {
 function updateModeBadge() {
   const hasKey = Boolean((localStorage.getItem(STORAGE_KEY_API) || "").trim());
   const model = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
-  $("ai-active-mode-badge").textContent = `${hasKey ? "管理者キー" : "共通AI"} · ${model}`;
+  if (state.aiGenMode === "paste") {
+    $("ai-active-mode-badge").textContent = "📋 コード直貼り（制限なし）";
+  } else {
+    $("ai-active-mode-badge").textContent = `${hasKey ? "管理者キー" : "共通AI"} · ${model}`;
+  }
   $("stat-conn-mode").textContent = hasKey ? "管理者キー" : "共通AI";
   const adminBadge = $("admin-conn-status");
   if (adminBadge) adminBadge.textContent = hasKey ? "個人キー有効" : "共通AI動作中";
@@ -245,7 +290,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
-  // 初回v1.0.3移行：無料枠0のまま残っていた旧設定を自動でauto＆共通AIへ移行
   if (!localStorage.getItem(STORAGE_KEY_MIGRATED_103)) {
     const oldM = localStorage.getItem(STORAGE_KEY_MODEL);
     if (!oldM || oldM === "gemini-4-carbon" || oldM === "gemini-4-argon") {
@@ -297,7 +341,7 @@ function populateModelSelect() {
   sel.appendChild(optCustom);
 }
 
-// ===== 隠し管理者ページ（左上ロゴ5回タップ） =====
+// ===== 隠し管理者ページ =====
 function bindAdminControls() {
   $("brand-trigger").addEventListener("click", () => {
     state.brandTapCount += 1;
@@ -309,16 +353,13 @@ function bindAdminControls() {
     }
   });
 
-  $("btn-admin-close").addEventListener("click", () => {
-    $("admin-modal").classList.add("hidden");
-  });
+  $("btn-admin-close").addEventListener("click", () => $("admin-modal").classList.add("hidden"));
   $("admin-modal").addEventListener("click", (e) => {
     if (e.target === $("admin-modal")) $("admin-modal").classList.add("hidden");
   });
 
   $("btn-admin-unlock").addEventListener("click", () => {
-    const input = $("admin-pass-input").value.trim();
-    if (input === ADMIN_PASSCODE) {
+    if ($("admin-pass-input").value.trim() === ADMIN_PASSCODE) {
       state.adminUnlocked = true;
       $("admin-pass-input").value = "";
       renderAdminView();
@@ -386,7 +427,7 @@ function bindAdminControls() {
       }
       toast("キャッシュを削除しました。再読み込みします...");
       setTimeout(() => location.reload(), 800);
-    } catch (e) {
+    } catch {
       toast("キャッシュ削除に失敗しました");
     }
   });
@@ -459,7 +500,7 @@ async function loginWithProvider(provider) {
   }
 }
 
-// ===== タブ切り替え =====
+// ===== タブ＆パネル拡大 =====
 function bindTabs() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -528,10 +569,7 @@ function bindStudioControls() {
 }
 
 async function toggleCamera() {
-  if (state.camActive) {
-    stopCamera();
-    return;
-  }
+  if (state.camActive) { stopCamera(); return; }
   const btn = $("btn-cam");
   btn.disabled = true;
   $("status-badge").textContent = "カメラ＆AI顔認識を読み込み中...";
@@ -613,7 +651,6 @@ function runCameraLoop() {
       const mat = new THREE.Matrix4().fromArray(res.facialTransformationMatrixes[0].data);
       const euler = new THREE.Euler().setFromRotationMatrix(mat, "YXZ");
       state.lastRawHead = { yaw: -euler.y, pitch: euler.x, roll: -euler.z };
-
       const yaw = THREE.MathUtils.clamp(state.lastRawHead.yaw - state.recenterOffset.yaw, -0.75, 0.75);
       const pitch = THREE.MathUtils.clamp(state.lastRawHead.pitch - state.recenterOffset.pitch, -0.5, 0.5);
       const roll = THREE.MathUtils.clamp(state.lastRawHead.roll - state.recenterOffset.roll, -0.45, 0.45);
@@ -632,9 +669,7 @@ function runCameraLoop() {
         gazeX: -gazeX,
         gazeY
       };
-      if (!state.micActive) {
-        update.mouth = Math.min(1, (bs.jawOpen || 0) * 1.45);
-      }
+      if (!state.micActive) update.mouth = Math.min(1, (bs.jawOpen || 0) * 1.45);
       state.engine.setTracking(update);
     }
   }
@@ -642,10 +677,7 @@ function runCameraLoop() {
 }
 
 async function toggleMic() {
-  if (state.micActive) {
-    stopMic();
-    return;
-  }
+  if (state.micActive) { stopMic(); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -739,8 +771,45 @@ function toggleRecording() {
   toast("録画を開始しました（もう一度押すと停止・保存）");
 }
 
-// ===== Gemini 2Dイラスト→3D化 =====
+// ===== AI 3D化（搭載AI / コード直貼り 切替） =====
+function setAiGenMode(mode) {
+  state.aiGenMode = mode === "paste" ? "paste" : "api";
+  localStorage.setItem(STORAGE_KEY_AI_MODE, state.aiGenMode);
+  document.querySelectorAll(".ai-mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.aiMode === state.aiGenMode);
+  });
+  $("ai-view-api").classList.toggle("hidden", state.aiGenMode !== "api");
+  $("ai-view-paste").classList.toggle("hidden", state.aiGenMode !== "paste");
+  updateModeBadge();
+}
+
+function extractJsonObject(raw) {
+  const text = String(raw || "").trim();
+  if (!text) throw new Error("コードが空です");
+  // コードブロック優先抽出
+  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenceMatch ? fenceMatch[1].trim() : text;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // テキストが混ざっていても最初の { から最後の } を抽出
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error("JSON形式のデータが見つかりませんでした。Geminiが出力した { ... } を貼り付けてください。");
+  }
+}
+
 function bindAIControls() {
+  const savedMode = localStorage.getItem(STORAGE_KEY_AI_MODE) || "api";
+  setAiGenMode(savedMode);
+
+  document.querySelectorAll(".ai-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setAiGenMode(btn.dataset.aiMode));
+  });
+
   $("ai-image-input").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -753,6 +822,45 @@ function bindAIControls() {
   });
 
   $("btn-ai-generate").addEventListener("click", generateAvatarWithGemini);
+
+  $("btn-copy-prompt").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(PASTE_PROMPT_TEMPLATE);
+      toast("プロンプトをコピーしました！Geminiにイラストと一緒に送ってね");
+    } catch {
+      $("ai-paste-input").value = PASTE_PROMPT_TEMPLATE;
+      $("ai-paste-input").select();
+      document.execCommand("copy");
+      toast("プロンプトをコピーしました！");
+    }
+  });
+
+  $("btn-apply-paste").addEventListener("click", () => {
+    const raw = $("ai-paste-input").value;
+    const log = $("ai-paste-log");
+    log.classList.remove("hidden");
+    try {
+      const parsed = extractJsonObject(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("アバターのJSONオブジェクトではありません");
+      }
+      const { analysisNote, ...recipe } = parsed;
+      state.engine.setRecipe(recipe);
+      syncFormFromRecipe(state.engine.recipe);
+      const customCount = Array.isArray(state.engine.recipe.customParts) ? state.engine.recipe.customParts.length : 0;
+      log.textContent = `✅ 直貼りコードから3D生成しました！「${state.engine.recipe.name}」${customCount ? `（カスタム3Dパーツ: ${customCount}個）` : ""}\n${analysisNote || "「マイ代理」タブから保存できます。"}`;
+      toast("直貼りコードから3Dアバターを生成しました！");
+    } catch (err) {
+      log.textContent = `❌ 読み込みエラー: ${err.message}`;
+      toast("コードの形式を確認してください");
+    }
+    setTimeout(() => log.scrollIntoView({ behavior: "smooth", block: "end" }), 60);
+  });
+
+  $("btn-clear-paste").addEventListener("click", () => {
+    $("ai-paste-input").value = "";
+    $("ai-paste-log").classList.add("hidden");
+  });
 }
 
 function resizeImageToBase64(file, maxSide) {
@@ -777,7 +885,7 @@ function resizeImageToBase64(file, maxSide) {
   });
 }
 
-async function fetchWithTimeout(url, options, timeoutMs = 20000) {
+async function fetchWithTimeout(url, options, timeoutMs = 25000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -809,7 +917,7 @@ async function generateAvatarWithGemini() {
 
     if (usePersonalKey) {
       const queue = selectedModel === "auto"
-        ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+        ? ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite"]
         : [selectedModel];
       const parts = [{ text: SYSTEM_PROMPT + (extraPrompt ? `\n追加のユーザー希望: ${extraPrompt}` : "") }];
       if (state.selectedImageB64) {
@@ -826,12 +934,11 @@ async function generateAvatarWithGemini() {
             contents: [{ parts }],
             generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
           })
-        }, 20000);
+        }, 25000);
         const json = await res.json().catch(() => ({}));
         if (res.ok) {
           const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-          parsed = JSON.parse(cleaned);
+          parsed = extractJsonObject(rawText);
           usedModel = m;
           usageMeta = json.usageMetadata || null;
           recordLocalUsage(m, true, 200, usageMeta);
@@ -870,15 +977,15 @@ async function generateAvatarWithGemini() {
     syncFormFromRecipe(state.engine.recipe);
     const tokInfo = usageMeta?.totalTokenCount ? ` / ${usageMeta.totalTokenCount} tok` : "";
     log.textContent = `✅ 3Dに反映しました！「${state.engine.recipe.name}」（使用: ${usedModel}${tokInfo}）\n${analysisNote || ""}`;
-    toast("Geminiで3Dアバターに反映しました！");
+    toast("Geminiで3Dアバターを生成しました！");
   } catch (err) {
     console.error(err);
-    const msg = err.name === "AbortError" ? "タイムアウト（応答なし）。モデルを変えるか再試行してください。" : err.message;
+    const msg = err.name === "AbortError" ? "タイムアウト（応答なし）。モデルを変えるか「📋 コード直貼り生成」を使ってください。" : err.message;
     log.textContent = `❌ エラー: ${msg}`;
     toast("AI生成に失敗しました");
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ Geminiで3Dアバターを生成";
+    btn.textContent = "✨ 搭載Geminiで3Dアバターを生成";
     setTimeout(() => log.scrollIntoView({ behavior: "smooth", block: "end" }), 80);
   }
 }
@@ -895,13 +1002,13 @@ async function pingSelectedModel() {
   try {
     const t0 = performance.now();
     if (apiKey) {
-      const target = model === "auto" ? "gemini-3.8-flash" : model;
+      const target = model === "auto" ? "gemini-3.5-flash-lite" : model;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ parts: [{ text: "OK" }] }], generationConfig: { maxOutputTokens: 8 } })
-      });
+      }, 15000);
       const json = await res.json().catch(() => ({}));
       const ms = Math.round(performance.now() - t0);
       if (res.ok) {
@@ -913,11 +1020,11 @@ async function pingSelectedModel() {
         out.textContent = `🔴 利用不可（HTTP ${res.status}）\n${msg}`;
       }
     } else {
-      const res = await fetch(SHARED_AI_PROXY_URL, {
+      const res = await fetchWithTimeout(SHARED_AI_PROXY_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "ping", model })
-      });
+      }, 15000);
       const json = await res.json().catch(() => ({}));
       if (json.stats) state.workerStats = json.stats;
       const target = json.model || model;
@@ -938,7 +1045,7 @@ async function pingSelectedModel() {
 
 // ===== カスタムUI =====
 const FIELD_MAP = [
-  ["c-name", "name"], ["c-tagline", "tagline"], ["c-skin", "skinColor"],
+  ["c-name", "name"], ["c-tagline", "tagline"], ["c-skin", "skinColor"], ["c-cheek-mark", "cheekMark"],
   ["c-hair-style", "hairStyle"], ["c-bangs-style", "bangsStyle"],
   ["c-hair-color", "hairColor"], ["c-hair-sub", "hairSubColor"], ["c-ahoge", "ahoge"],
   ["c-eye-shape", "eyeShape"], ["c-eye-left", "eyeColorLeft"],
@@ -946,6 +1053,7 @@ const FIELD_MAP = [
   ["c-outfit-style", "outfitStyle"], ["c-outfit-primary", "outfitPrimaryColor"],
   ["c-outfit-secondary", "outfitSecondaryColor"], ["c-outfit-accent", "outfitAccentColor"],
   ["c-glasses", "glasses"], ["c-glasses-color", "glassesColor"],
+  ["c-earring", "earring"], ["c-earring-color", "earringColor"],
   ["c-headwear", "headwear"], ["c-headwear-color", "headwearColor"],
   ["c-neckwear", "neckwear"], ["c-aura-color", "auraColor"]
 ];
@@ -986,13 +1094,16 @@ function bindCustomControls() {
       bangsStyle: pick(["parted", "straight", "side", "asymmetric"]),
       hairColor: pick(["#1e293b", "#312e81", "#7c2d12", "#e2e8f0", "#be185d", "#0f766e"]),
       hairSubColor: pick(colors),
+      cheekMark: pick(["none", "none", "lines", "bandaid", "heart", "star"]),
       eyeColorLeft: pick(colors),
       eyeColorRight: pick(colors),
       outfitStyle: pick(["cyber_jacket", "hoodie", "blazer", "sailor", "tshirt"]),
       outfitAccentColor: pick(colors),
       glasses: pick(["none", "underrim", "round", "cyber_visor"]),
+      earring: pick(["none", "diamond_left", "diamond", "ring", "cross"]),
       headwear: pick(["none", "headphones", "cat_ears", "fox_ears", "halo", "horns"]),
-      auraColor: pick(colors)
+      auraColor: pick(colors),
+      customParts: []
     };
     state.engine.setRecipe(next);
     syncFormFromRecipe(next);
@@ -1183,7 +1294,6 @@ function bindSettingsControls() {
     toast("ログアウトしました");
   });
 
-  // モデル設定読み込み
   const savedModel = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
   const catalogIds = MODEL_CATALOG.map((m) => m.id);
   if (catalogIds.includes(savedModel)) {
