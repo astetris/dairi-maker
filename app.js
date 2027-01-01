@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
 import { FIREBASE_CONFIG } from "./firebase-config.js";
-import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.1.0";
+import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.1.1";
 
 const $ = (id) => document.getElementById(id);
 const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
@@ -22,23 +22,17 @@ const STORAGE_KEY_LOCAL_SLOTS = "dairi_local_slots_v1";
 const STORAGE_KEY_USAGE = "dairi_model_usage_v1";
 
 const MODEL_CATALOG = [
-  { id: "auto", label: "⚡ 自動リレー（無料枠モデルを自動選択・推奨）", group: "auto", rpmLimit: 55, freeAvailable: true },
-  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（高精度 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
-  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite（広枠 / 15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
-  { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
-  { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite（広枠 / 15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
-  { id: "gemini-3-flash", label: "Gemini 3 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
-  { id: "gemini-helium", label: "Gemini Helium（最新 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
-  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite（10 RPM）", group: "free", rpmLimit: 10, freeAvailable: true },
-  { id: "gemma-4-31b-it", label: "Gemma 4 31B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
-  { id: "gemma-4-26b-a4b-it", label: "Gemma 4 26B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
+  { id: "auto", label: "⚡ 自動リレー（使えるモデルを自動探索・推奨）", group: "auto", rpmLimit: 55, freeAvailable: true },
+  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite（安定版 / 10 RPM）", group: "free", rpmLimit: 10, freeAvailable: true },
+  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash（安定版）", group: "free", rpmLimit: 10, freeAvailable: true },
+  { id: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-3.1-flash-lite-preview", label: "Gemini 3.1 Flash Lite Preview（15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite（15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemma-4-31b-it", label: "Gemma 4 31B（30 RPM）", group: "free", rpmLimit: 30, freeAvailable: true },
+  { id: "gemma-4-26b-a4b-it", label: "Gemma 4 26B（30 RPM）", group: "free", rpmLimit: 30, freeAvailable: true },
   { id: "gemini-4-carbon", label: "Gemini 4 Carbon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
-  { id: "gemini-4-neon", label: "Gemini 4 Neon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
-  { id: "gemini-4-argon", label: "Gemini 4 Argon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
-  { id: "gemini-3.1-pro", label: "Gemini 3.1 Pro（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
-  { id: "gemini-2.0-flash", label: "Gemini 2 Flash（無料枠 0 / 終了枠）", group: "paid", rpmLimit: 0, freeAvailable: false },
-  { id: "gemini-2.0-flash-lite", label: "Gemini 2 Flash Lite（無料枠 0 / 終了枠）", group: "paid", rpmLimit: 0, freeAvailable: false }
+  { id: "gemini-3.1-pro", label: "Gemini 3.1 Pro（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false }
 ];
 
 const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストから「代理メーカー v2.0（高精細Live2D風エンジン）」用の設計JSONを作る専門家です。
@@ -155,7 +149,7 @@ async function switchEngineMode(mode) {
     state.engine2d.setActive(false);
     if (!state.engineVrm) {
       $("vrm-status-text").textContent = "VRMエンジンを初期化中...";
-      const mod = await import("./vrm_engine.js?v=2.1.0");
+      const mod = await import("./vrm_engine.js?v=2.1.1");
       state.engineVrm = new mod.DairiVRMEngine($("viewport-vrm"));
       state.engineVrm.setBackground(state.engine2d.recipe.bgTheme);
       $("vrm-status-text").textContent = "準備完了：上のボタンから .vrm ファイルを選んでください";
@@ -296,7 +290,7 @@ function renderUsageMonitor() {
 // ===== 初期化 =====
 window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js?v=2.1.0").then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=2.1.1").then((reg) => reg.update()).catch(() => {});
   }
 
   state.engine2d = new DairiLive2DEngine($("viewport-2d"));
@@ -835,7 +829,7 @@ async function generateAvatarWithGemini() {
   try {
     let parsed, usedModel, usageMeta;
     if (apiKey) {
-      const queue = selectedModel === "auto" ? ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] : [selectedModel];
+      const queue = selectedModel === "auto" ? ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite"] : [selectedModel];
       const parts = [{ text: SYSTEM_PROMPT + (extraPrompt ? `\n追加希望: ${extraPrompt}` : "") }];
       if (state.selectedImageB64) parts.push({ inline_data: { mime_type: state.selectedImageMime, data: state.selectedImageB64 } });
       let lastErr = "失敗";
@@ -880,6 +874,47 @@ async function generateAvatarWithGemini() {
     btn.disabled = false;
     btn.textContent = "✨ 搭載Geminiで代理生成";
     setTimeout(() => log.scrollIntoView({ behavior: "smooth", block: "end" }), 80);
+  }
+}
+
+
+async function fetchLiveModelList() {
+  const out = $("ping-result");
+  out.classList.remove("hidden");
+  const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+  if (!apiKey) {
+    out.textContent = "ℹ️ 現在は「共通AI」モードです。\n実際のモデルID一覧を取得するには、管理者ページに自分のAPIキーを入れるか、使用モデルを「gemini-2.5-flash-lite」にしてテストしてください。";
+    return;
+  }
+  out.textContent = "📡 Google APIから実際に使えるモデルID一覧を取得中...";
+  try {
+    const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {}, 15000);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
+    const ids = (json.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter((id) => /gemini|gemma/i.test(id));
+    if (ids.length === 0) throw new Error("対応モデルが見つかりませんでした");
+
+    // プルダウンに実IDを動的に追加
+    const sel = $("gemini-model");
+    let liveGroup = sel.querySelector('optgroup[data-live="1"]');
+    if (liveGroup) liveGroup.remove();
+    liveGroup = document.createElement("optgroup");
+    liveGroup.dataset.live = "1";
+    liveGroup.label = "📡 APIから取得した実在モデルID";
+    ids.forEach((id) => {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = `${id}（実在確認済）`;
+      liveGroup.appendChild(opt);
+    });
+    sel.insertBefore(liveGroup, sel.firstChild.nextSibling);
+    out.textContent = `✅ ${ids.length}件の実在モデルIDを取得し、上のプルダウンに追加しました！\n代表例: ${ids.slice(0, 6).join(", ")}`;
+    toast(`${ids.length}件のモデルIDを取得しました！`);
+  } catch (err) {
+    out.textContent = `❌ 取得失敗: ${err.message}`;
   }
 }
 
@@ -1140,6 +1175,7 @@ function bindSettingsControls() {
     toast(`使用モデルを ${model} に保存しました`);
   });
   $("btn-ping-model").addEventListener("click", pingSelectedModel);
+  if ($("btn-list-models")) $("btn-list-models").addEventListener("click", fetchLiveModelList);
   $("btn-refresh-usage").addEventListener("click", () => { fetchWorkerStatus(); toast("使用量を更新しました"); });
   $("btn-reset-local-usage").addEventListener("click", () => { localStorage.removeItem(STORAGE_KEY_USAGE); renderUsageMonitor(); toast("履歴をリセットしました"); });
 }

@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>代理メーカー v2.0 | Live2D風 & AI VTuber Studio</title>
-  <link rel="manifest" href="./manifest.json?v=2.1.0" />
+  <link rel="manifest" href="./manifest.json?v=2.1.1" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.1.0" />
+  <link rel="stylesheet" href="./style.css?v=2.1.1" />
   <script type="importmap">
   {
     "imports": {
@@ -28,7 +28,7 @@
         <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
-            <div class="brand-title">代理メーカー <span class="ver-tag">v2.1</span></div>
+            <div class="brand-title">代理メーカー <span class="ver-tag">v2.1.1</span></div>
             <div id="active-avatar-name" class="brand-sub">アステ代理</div>
           </div>
         </div>
@@ -412,7 +412,8 @@
             <input id="gemini-model-custom" class="hidden" type="text" placeholder="カスタムモデルID（例: gemini-3.8-flash）" style="margin-top:6px;" />
             <div class="btn-row" style="margin-top:10px;">
               <button id="btn-save-model" class="primary-btn">モデルを保存</button>
-              <button id="btn-ping-model" class="secondary-btn">🧪 使えるかテスト</button>
+              <button id="btn-ping-model" class="secondary-btn">🧪 テスト</button>
+              <button id="btn-list-models" class="secondary-btn">📡 実ID取得</button>
             </div>
             <div id="ping-result" class="ai-log hidden"></div>
           </div>
@@ -480,6 +481,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="./app.js?v=2.1.0"></script>
+  <script type="module" src="./app.js?v=2.1.1"></script>
 </body>
 </html>
