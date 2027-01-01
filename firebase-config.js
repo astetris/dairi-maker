@@ -1,8 +1,9 @@
 export const FIREBASE_CONFIG = {
-  "apiKey": "YOUR_API_KEY",
-  "authDomain": "YOUR_PROJECT.firebaseapp.com",
-  "projectId": "YOUR_PROJECT_ID",
-  "storageBucket": "YOUR_PROJECT.firebasestorage.app",
-  "messagingSenderId": "YOUR_SENDER_ID",
-  "appId": "YOUR_APP_ID"
+  "apiKey": "AIzaSyBR93CFLUZ-vn9dGePQ8xi0N3QQNKUkwG0",
+  "authDomain": "dairi-maker.firebaseapp.com",
+  "projectId": "dairi-maker",
+  "storageBucket": "dairi-maker.firebasestorage.app",
+  "messagingSenderId": "602300954065",
+  "appId": "1:602300954065:web:7006316dbcbd967b955cf0",
+  "measurementId": "G-QWC6RKV3T3"
 };
