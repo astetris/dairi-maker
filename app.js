@@ -436,27 +436,30 @@ function resizeImageToBase64(file, maxSide) {
   });
 }
 
+const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
+
 async function generateAvatarWithGemini() {
   const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
-  if (!apiKey) {
-    toast("先に「⚙️ 設定」からGemini APIキーを保存してください");
-    document.querySelector('.tab-btn[data-tab="settings"]').click();
-    return;
-  }
   const extraPrompt = $("ai-extra-prompt").value.trim();
   if (!state.selectedImageB64 && !extraPrompt) {
     return toast("2Dイラストを選ぶか、イメージ指示を入力してください");
   }
 
   const model = localStorage.getItem(STORAGE_KEY_MODEL) || "gemini-3.8-flash";
+  const usePersonalKey = Boolean(apiKey);
   const btn = $("btn-ai-generate");
   const log = $("ai-log");
   btn.disabled = true;
   btn.textContent = "✨ Geminiがイラストを解析中...";
   log.classList.remove("hidden");
-  log.textContent = `モデル (${model}) で特徴と配色を抽出しています...`;
+  log.textContent = `${usePersonalKey ? "自分のAPIキー" : "共通AIサーバー"}（${model}）で特徴と配色を抽出しています...`;
 
-  const systemPrompt = `あなたは2Dキャラクターイラストや説明文から3D VTuberアバターの設計JSONを作る専門家です。
+  try {
+    let parsed;
+
+    if (usePersonalKey) {
+      // BYOK（自分のAPIキーが設定されている場合は直接呼び出し）
+      const systemPrompt = `あなたは2Dキャラクターイラストや説明文から3D VTuberアバターの設計JSONを作る専門家です。
 必ず次のJSONスキーマのみを厳密に返してください（マークダウンや余分な文章は不要）。
 {
   "name": "日本語のキャラ名または代理名(15文字以内)",
@@ -467,7 +470,7 @@ async function generateAvatarWithGemini() {
   "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
   "bangsStyle": "parted | straight | side | asymmetric",
   "hairColor": "#HEX",
-  "hairSubColor": "#HEX (インナーカラーや毛先の差し色)",
+  "hairSubColor": "#HEX",
   "ahoge": true または false,
   "eyeShape": "round | sharp | droopy | cat",
   "eyeColorLeft": "#HEX",
@@ -485,37 +488,49 @@ async function generateAvatarWithGemini() {
   "bgTheme": "cyber | studio | pastel | night",
   "auraColor": "#HEX"
 }`;
+      const parts = [{ text: systemPrompt + (extraPrompt ? `\n追加のユーザー希望: ${extraPrompt}` : "") }];
+      if (state.selectedImageB64) {
+        parts.push({ inline_data: { mime_type: state.selectedImageMime, data: state.selectedImageB64 } });
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
+      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      parsed = JSON.parse(cleaned);
+    } else {
+      // 全員共通キー（Cloudflare Worker中継）
+      const res = await fetch(SHARED_AI_PROXY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: state.selectedImageB64 || "",
+          imageMime: state.selectedImageMime || "image/jpeg",
+          extraPrompt,
+          model
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      parsed = json.result;
+    }
 
-  const parts = [{ text: systemPrompt + (extraPrompt ? `\n追加のユーザー希望: ${extraPrompt}` : "") }];
-  if (state.selectedImageB64) {
-    parts.push({ inline_data: { mime_type: state.selectedImageMime, data: state.selectedImageB64 } });
-  }
-
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
-      })
-    });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
-
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(cleaned);
     const { analysisNote, ...recipe } = parsed;
-
     state.engine.setRecipe(recipe);
     syncFormFromRecipe(state.engine.recipe);
     log.textContent = `✅ 生成完了：「${state.engine.recipe.name}」\n${analysisNote || "3Dアバターに反映しました！マイ代理タブから保存できます。"}`;
     toast("Geminiで3Dアバターを生成しました！");
   } catch (err) {
     console.error(err);
-    log.textContent = `❌ エラー: ${err.message}\nAPIキーやモデル名を確認してください。`;
+    log.textContent = `❌ エラー: ${err.message}`;
     toast("AI生成に失敗しました");
   } finally {
     btn.disabled = false;

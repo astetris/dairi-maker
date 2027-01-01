@@ -111,7 +111,7 @@
 
         <!-- 2. AI 3D化タブ -->
         <section id="panel-ai" class="panel">
-          <div class="section-title">2Dイラストから3Dアバター生成（Gemini BYOK）</div>
+          <div class="section-title">2Dイラストから3Dアバター生成（共通AI対応）</div>
           <div class="card">
             <p class="hint">自分の立ち絵・代理イラストを選ぶと、Geminiが髪型・目・服装・アクセ・雰囲気を解析して動く3Dアバターに組み上げます。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
@@ -295,9 +295,9 @@
             <button id="btn-logout" class="danger-btn full" style="margin-top:10px;">ログアウト</button>
           </div>
 
-          <div class="section-title">Gemini API 設定（BYOK）</div>
+          <div class="section-title">Gemini API 設定（任意・共通AI利用可）</div>
           <div class="card">
-            <p class="hint">Google AI Studioで発行したAPIキーを入力してください。キーはこの端末のブラウザ内（localStorage）にのみ保存され、GitHubや外部サーバーには送信されません。</p>
+            <p class="hint">通常は空欄のまま（全員共通AI）でそのまま使えます。混雑時や自分専用枠で使いたい場合のみ、Google AI StudioのAPIキーを入力してください（端末内のみ保存）。</p>
             <label class="field-label">Gemini API キー
               <input id="gemini-api-key" type="password" placeholder="AIza..." />
             </label>
