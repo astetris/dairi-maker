@@ -14,16 +14,16 @@ import { DairiAvatarEngine, DEFAULT_RECIPE } from "./avatar3d.js";
 
 const $ = (id) => document.getElementById(id);
 const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
+const ADMIN_PASSCODE = "dairi-admin";
 const STORAGE_KEY_API = "dairi_gemini_api_key";
 const STORAGE_KEY_MODEL = "dairi_gemini_model";
 const STORAGE_KEY_LOCAL_SLOTS = "dairi_local_slots_v1";
 const STORAGE_KEY_USAGE = "dairi_model_usage_v1";
+const STORAGE_KEY_MIGRATED_103 = "dairi_migrated_v103";
 
 // 使えるモデルも使えないモデル(無料枠0)も全網羅カタログ
 const MODEL_CATALOG = [
-  // 自動
   { id: "auto", label: "⚡ 自動リレー（無料枠モデルを自動選択・推奨）", group: "auto", rpmLimit: 55, freeAvailable: true },
-  // 無料枠あり（テキスト・画像解析対応）
   { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（高精度 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
   { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite（広枠 / 15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
   { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
@@ -34,7 +34,6 @@ const MODEL_CATALOG = [
   { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite（10 RPM）", group: "free", rpmLimit: 10, freeAvailable: true },
   { id: "gemma-4-31b-it", label: "Gemma 4 31B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
   { id: "gemma-4-26b-a4b-it", label: "Gemma 4 26B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
-  // 無料枠0・有料枠／非対応モデル（選択可能）
   { id: "gemini-4-carbon", label: "Gemini 4 Carbon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
   { id: "gemini-4-neon", label: "Gemini 4 Neon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
   { id: "gemini-4-argon", label: "Gemini 4 Argon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
@@ -86,6 +85,9 @@ const state = {
   selectedImageB64: null,
   selectedImageMime: "image/jpeg",
   workerStats: {},
+  adminUnlocked: false,
+  brandTapCount: 0,
+  brandTapTimer: null,
   camActive: false,
   camStream: null,
   faceLandmarker: null,
@@ -169,8 +171,10 @@ function getSelectedModelId() {
 function updateModeBadge() {
   const hasKey = Boolean((localStorage.getItem(STORAGE_KEY_API) || "").trim());
   const model = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
-  $("ai-active-mode-badge").textContent = `${hasKey ? "個人キー" : "共通AI"} · ${model}`;
-  $("stat-conn-mode").textContent = hasKey ? "個人APIキー" : "共通AI";
+  $("ai-active-mode-badge").textContent = `${hasKey ? "管理者キー" : "共通AI"} · ${model}`;
+  $("stat-conn-mode").textContent = hasKey ? "管理者キー" : "共通AI";
+  const adminBadge = $("admin-conn-status");
+  if (adminBadge) adminBadge.textContent = hasKey ? "個人キー有効" : "共通AI動作中";
 }
 
 function renderUsageMonitor() {
@@ -241,6 +245,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
+  // 初回v1.0.3移行：無料枠0のまま残っていた旧設定を自動でauto＆共通AIへ移行
+  if (!localStorage.getItem(STORAGE_KEY_MIGRATED_103)) {
+    const oldM = localStorage.getItem(STORAGE_KEY_MODEL);
+    if (!oldM || oldM === "gemini-4-carbon" || oldM === "gemini-4-argon") {
+      localStorage.setItem(STORAGE_KEY_MODEL, "auto");
+    }
+    localStorage.setItem(STORAGE_KEY_MIGRATED_103, "1");
+  }
+
   state.engine = new DairiAvatarEngine($("viewport-canvas"));
   populateModelSelect();
   bindTabs();
@@ -249,6 +262,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   bindAIControls();
   bindSlotControls();
   bindSettingsControls();
+  bindAdminControls();
   syncFormFromRecipe(state.engine.recipe);
   initFirebase();
   fetchWorkerStatus();
@@ -281,6 +295,113 @@ function populateModelSelect() {
   sel.appendChild(gFree);
   sel.appendChild(gPaid);
   sel.appendChild(optCustom);
+}
+
+// ===== 隠し管理者ページ（左上ロゴ5回タップ） =====
+function bindAdminControls() {
+  $("brand-trigger").addEventListener("click", () => {
+    state.brandTapCount += 1;
+    clearTimeout(state.brandTapTimer);
+    state.brandTapTimer = setTimeout(() => { state.brandTapCount = 0; }, 1600);
+    if (state.brandTapCount >= 5) {
+      state.brandTapCount = 0;
+      openAdminModal();
+    }
+  });
+
+  $("btn-admin-close").addEventListener("click", () => {
+    $("admin-modal").classList.add("hidden");
+  });
+  $("admin-modal").addEventListener("click", (e) => {
+    if (e.target === $("admin-modal")) $("admin-modal").classList.add("hidden");
+  });
+
+  $("btn-admin-unlock").addEventListener("click", () => {
+    const input = $("admin-pass-input").value.trim();
+    if (input === ADMIN_PASSCODE) {
+      state.adminUnlocked = true;
+      $("admin-pass-input").value = "";
+      renderAdminView();
+      toast("管理者ページのロックを解除しました");
+    } else {
+      toast("パスコードが違います");
+    }
+  });
+
+  $("btn-admin-lock").addEventListener("click", () => {
+    state.adminUnlocked = false;
+    renderAdminView();
+    toast("管理者ページをロックしました");
+  });
+
+  $("btn-save-api").addEventListener("click", () => {
+    const key = $("gemini-api-key").value.trim();
+    if (key) {
+      localStorage.setItem(STORAGE_KEY_API, key);
+      toast("管理者用の個人APIキーを保存しました");
+    } else {
+      localStorage.removeItem(STORAGE_KEY_API);
+      toast("共通AIモードに切り替えました");
+    }
+    renderUsageMonitor();
+  });
+
+  $("btn-clear-api").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY_API);
+    $("gemini-api-key").value = "";
+    renderUsageMonitor();
+    toast("APIキーを削除し、共通AIモードに戻しました");
+  });
+
+  $("btn-admin-check-worker").addEventListener("click", async () => {
+    const log = $("admin-debug-log");
+    log.classList.remove("hidden");
+    log.textContent = "Workerの状態を確認中...";
+    try {
+      const t0 = performance.now();
+      const res = await fetch(`${SHARED_AI_PROXY_URL}/status`);
+      const ms = Math.round(performance.now() - t0);
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        state.workerStats = json.stats || {};
+        renderUsageMonitor();
+        log.textContent = `🟢 Worker接続OK（${ms}ms）\nURL: ${SHARED_AI_PROXY_URL}\nシークレットキー設定: ${json.hasKey ? "あり ✅" : "未設定 ❌"}\nリレー対象: ${(json.fallbackModels || []).length}モデル`;
+      } else {
+        log.textContent = `🔴 Worker応答エラー (HTTP ${res.status})\n${JSON.stringify(json)}`;
+      }
+    } catch (err) {
+      log.textContent = `❌ 通信失敗: ${err.message}`;
+    }
+  });
+
+  $("btn-admin-clear-cache").addEventListener("click", async () => {
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      toast("キャッシュを削除しました。再読み込みします...");
+      setTimeout(() => location.reload(), 800);
+    } catch (e) {
+      toast("キャッシュ削除に失敗しました");
+    }
+  });
+}
+
+function openAdminModal() {
+  $("gemini-api-key").value = localStorage.getItem(STORAGE_KEY_API) || "";
+  renderAdminView();
+  $("admin-modal").classList.remove("hidden");
+}
+
+function renderAdminView() {
+  $("admin-lock-view").classList.toggle("hidden", state.adminUnlocked);
+  $("admin-main-view").classList.toggle("hidden", !state.adminUnlocked);
+  updateModeBadge();
 }
 
 // ===== Firebase 初期化 =====
@@ -354,7 +475,7 @@ function bindTabs() {
   });
 }
 
-// ===== スタジオ（表情・背景・カメラ・マイク・録画） =====
+// ===== スタジオ =====
 function bindStudioControls() {
   document.querySelectorAll(".expr-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -610,7 +731,7 @@ function toggleRecording() {
   toast("録画を開始しました（もう一度押すと停止・保存）");
 }
 
-// ===== Gemini 2Dイラスト→3D化（共通Worker＋BYOKハイブリッド） =====
+// ===== Gemini 2Dイラスト→3D化 =====
 function bindAIControls() {
   $("ai-image-input").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -662,7 +783,7 @@ async function generateAvatarWithGemini() {
   btn.disabled = true;
   btn.textContent = "✨ Geminiがイラストを解析中...";
   log.classList.remove("hidden");
-  log.textContent = `${usePersonalKey ? "自分のAPIキー" : "共通AIサーバー"}（${selectedModel}）で解析中...`;
+  log.textContent = `${usePersonalKey ? "管理者APIキー" : "共通AIサーバー"}（${selectedModel}）で解析中...`;
 
   try {
     let parsed, usedModel, usageMeta;
@@ -742,7 +863,7 @@ async function generateAvatarWithGemini() {
 
 async function pingSelectedModel() {
   const model = getSelectedModelId();
-  const apiKey = $("gemini-api-key").value.trim() || (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+  const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
   const out = $("ping-result");
   const btn = $("btn-ping-model");
   btn.disabled = true;
@@ -763,7 +884,7 @@ async function pingSelectedModel() {
       const ms = Math.round(performance.now() - t0);
       if (res.ok) {
         recordLocalUsage(target, true, 200, json.usageMetadata);
-        out.textContent = `🟢 利用可能！\nモデル: ${target}（個人キー） / 応答: ${ms}ms`;
+        out.textContent = `🟢 利用可能！\nモデル: ${target}（管理者キー） / 応答: ${ms}ms`;
       } else {
         const msg = json.error?.message || `HTTP ${res.status}`;
         recordLocalUsage(target, false, res.status, null, msg);
@@ -793,7 +914,7 @@ async function pingSelectedModel() {
   }
 }
 
-// ===== カスタムUI双方向同期 =====
+// ===== カスタムUI =====
 const FIELD_MAP = [
   ["c-name", "name"], ["c-tagline", "tagline"], ["c-skin", "skinColor"],
   ["c-hair-style", "hairStyle"], ["c-bangs-style", "bangsStyle"],
@@ -996,7 +1117,7 @@ function renderSlots() {
   });
 }
 
-// ===== 設定（認証・モデル選択・疎通テスト・使用量） =====
+// ===== 設定 =====
 function bindSettingsControls() {
   $("btn-login-google").addEventListener("click", () => loginWithProvider(new GoogleAuthProvider()));
   $("btn-login-apple").addEventListener("click", () => {
@@ -1040,8 +1161,7 @@ function bindSettingsControls() {
     toast("ログアウトしました");
   });
 
-  // APIキー＆モデル設定読み込み
-  $("gemini-api-key").value = localStorage.getItem(STORAGE_KEY_API) || "";
+  // モデル設定読み込み
   const savedModel = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
   const catalogIds = MODEL_CATALOG.map((m) => m.id);
   if (catalogIds.includes(savedModel)) {
@@ -1056,20 +1176,11 @@ function bindSettingsControls() {
     $("gemini-model-custom").classList.toggle("hidden", e.target.value !== "custom");
   });
 
-  $("btn-save-api").addEventListener("click", () => {
-    const key = $("gemini-api-key").value.trim();
+  $("btn-save-model").addEventListener("click", () => {
     const model = getSelectedModelId();
-    localStorage.setItem(STORAGE_KEY_API, key);
     localStorage.setItem(STORAGE_KEY_MODEL, model);
     renderUsageMonitor();
-    toast(key ? `個人APIキー＆${model} を保存しました` : `共通AI（${model}）に設定しました`);
-  });
-
-  $("btn-clear-api").addEventListener("click", () => {
-    localStorage.removeItem(STORAGE_KEY_API);
-    $("gemini-api-key").value = "";
-    renderUsageMonitor();
-    toast("APIキーを削除し、共通AIモードに戻しました");
+    toast(`使用モデルを ${model} に保存しました`);
   });
 
   $("btn-ping-model").addEventListener("click", pingSelectedModel);

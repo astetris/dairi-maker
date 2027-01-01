@@ -1,4 +1,4 @@
-const CACHE_NAME = "dairi-maker-v1.0.2";
+const CACHE_NAME = "dairi-maker-v1.0.3";
 const ASSETS = ["./", "./index.html", "./style.css", "./avatar3d.js", "./app.js", "./manifest.json"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

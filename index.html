@@ -24,7 +24,7 @@
       <canvas id="viewport-canvas"></canvas>
 
       <header class="top-bar">
-        <div class="brand-chip">
+        <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
             <div class="brand-title">代理メーカー</div>
@@ -260,7 +260,7 @@
           <div id="slots-grid" class="slots-grid"></div>
         </section>
 
-        <!-- 5. 設定＆アカウントタブ -->
+        <!-- 5. 設定＆アカウントタブ（一般ユーザー向けスッキリ版） -->
         <section id="panel-settings" class="panel">
           <div class="section-title">アカウント＆クラウド同期（Firebase）</div>
           <div id="firebase-warn" class="warn-box hidden">
@@ -293,20 +293,16 @@
             <button id="btn-logout" class="danger-btn full" style="margin-top:10px;">ログアウト</button>
           </div>
 
-          <div class="section-title">Gemini AI モデル＆API設定（共通AI対応）</div>
+          <div class="section-title">AI モデル設定（APIキー設定不要）</div>
           <div class="card">
-            <p class="hint">APIキー空欄のまま「全員共通AI」を使えます。自分専用のキー（有料枠含む）を使いたい場合のみ下に入力してください。</p>
-            <label class="field-label">Gemini API キー（空欄＝共通AI）
-              <input id="gemini-api-key" type="password" placeholder="空欄なら共通AIを使用（AIza...）" />
-            </label>
+            <p class="hint">共通AIサーバー経由ですぐ使えます。通常は「⚡ 自動リレー」のままがおすすめです。</p>
             <label class="field-label">使用モデル（全モデル選択可能）
               <select id="gemini-model"></select>
             </label>
             <input id="gemini-model-custom" class="hidden" type="text" placeholder="カスタムモデルID（例: gemini-3.8-flash）" style="margin-top:6px;" />
             <div class="btn-row" style="margin-top:10px;">
-              <button id="btn-save-api" class="primary-btn">保存する</button>
+              <button id="btn-save-model" class="primary-btn">モデルを保存</button>
               <button id="btn-ping-model" class="secondary-btn">🧪 使えるかテスト</button>
-              <button id="btn-clear-api" class="danger-btn">キー削除</button>
             </div>
             <div id="ping-result" class="ai-log hidden"></div>
           </div>
@@ -323,13 +319,56 @@
             </div>
             <div id="model-usage-list" class="usage-list"></div>
             <div class="row-between" style="margin-top:10px;">
-              <a class="link-btn" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">📊 AI Studioで正確な公式枠を見る ↗</a>
+              <a class="link-btn" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">📊 AI Studioで公式枠を見る ↗</a>
               <button id="btn-reset-local-usage" class="link-btn" style="color:#94a3b8;">履歴リセット</button>
             </div>
           </div>
         </section>
       </div>
     </aside>
+  </div>
+
+  <!-- 隠し管理者ページ（モーダル） -->
+  <div id="admin-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="row-between" style="margin-bottom:10px;">
+        <div class="section-title" style="margin:0; color:#f472b6;">🛡️ 管理者ページ（Admin）</div>
+        <button id="btn-admin-close" class="mini-btn">✕ 閉じる</button>
+      </div>
+
+      <!-- ロック画面 -->
+      <div id="admin-lock-view" class="card">
+        <p class="hint">管理者パスコードを入力してください。</p>
+        <input id="admin-pass-input" type="password" placeholder="パスコード" />
+        <button id="btn-admin-unlock" class="primary-btn full">ロック解除</button>
+      </div>
+
+      <!-- 解除後の管理者メニュー -->
+      <div id="admin-main-view" class="hidden">
+        <div class="card">
+          <div class="row-between" style="margin-bottom:6px;">
+            <strong style="font-size:12px; color:#38bdf8;">🔑 個人APIキー上書き（緊急・有料モデル用）</strong>
+            <span id="admin-conn-status" class="badge-mini">共通AI</span>
+          </div>
+          <p class="hint">空欄のままなら共通AIサーバー（Cloudflare Worker）を使います。この端末だけ独自キーに切り替えたい時のみ入力してください。</p>
+          <input id="gemini-api-key" type="password" placeholder="空欄＝共通AIを使用（AIza...）" />
+          <div class="btn-row" style="margin-top:10px;">
+            <button id="btn-save-api" class="primary-btn">キーを保存</button>
+            <button id="btn-clear-api" class="danger-btn">キー削除（共通へ戻す）</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px;">
+          <strong style="font-size:12px; color:#38bdf8;">📡 共通AIサーバー診断＆メンテナンス</strong>
+          <div class="btn-row" style="margin-top:8px;">
+            <button id="btn-admin-check-worker" class="secondary-btn">Worker状態を確認</button>
+            <button id="btn-admin-clear-cache" class="danger-btn">キャッシュ強制更新</button>
+          </div>
+          <div id="admin-debug-log" class="ai-log hidden"></div>
+          <button id="btn-admin-lock" class="link-btn" style="color:#94a3b8;">🔒 管理者ページを再ロック</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
