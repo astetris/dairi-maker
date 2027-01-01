@@ -27,7 +27,7 @@
         <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
-            <div class="brand-title">代理メーカー</div>
+            <div class="brand-title">代理メーカー <span class="ver-tag">v1.2</span></div>
             <div id="active-avatar-name" class="brand-sub">デフォルト代理</div>
           </div>
         </div>
@@ -72,13 +72,29 @@
             <button class="expr-btn" data-expr="shy">😳 照れ</button>
           </div>
 
-          <div class="section-title">背景・空間</div>
+          <div class="section-title">感情エフェクト</div>
+          <div class="chip-grid">
+            <button class="fx-btn active" data-fx="none">✖ なし</button>
+            <button class="fx-btn" data-fx="sparkle">✨ キラキラ</button>
+            <button class="fx-btn" data-fx="sweat">💦 汗</button>
+            <button class="fx-btn" data-fx="anger">💢 怒り</button>
+            <button class="fx-btn" data-fx="heart">💖 ハート</button>
+            <button class="fx-btn" data-fx="cyber_hud">💠 電脳HUD</button>
+          </div>
+
+          <div class="section-title">カメラ距離＆背景空間</div>
+          <div class="chip-grid" style="margin-bottom:8px;">
+            <button class="cam-btn" data-cam="closeup">😊 顔アップ</button>
+            <button class="cam-btn active" data-cam="bust">👤 バストアップ</button>
+            <button class="cam-btn" data-cam="upper">🧍 上半身</button>
+          </div>
           <div class="chip-grid">
             <button class="bg-btn active" data-bg="cyber">🌃 サイバー</button>
             <button class="bg-btn" data-bg="studio">🎬 スタジオ</button>
             <button class="bg-btn" data-bg="pastel">☁️ パステル</button>
             <button class="bg-btn" data-bg="night">🌌 星空</button>
-            <button class="bg-btn" data-bg="chroma_green">🟩 透過用GB</button>
+            <button class="bg-btn" data-bg="sunset">🌅 夕焼け</button>
+            <button class="bg-btn" data-bg="chroma_green">🟩 透過GB</button>
           </div>
 
           <div class="section-title">マイク＆モーション調整</div>
@@ -105,7 +121,7 @@
           </div>
         </section>
 
-        <!-- 2. AI 3D化タブ（搭載AI / コード直貼り 切替） -->
+        <!-- 2. AI 3D化タブ -->
         <section id="panel-ai" class="panel">
           <div class="row-between">
             <div class="section-title" style="margin:0;">生成方式を選択</div>
@@ -117,7 +133,6 @@
             <button type="button" class="ai-mode-btn" data-ai-mode="paste">📋 コード直貼り生成</button>
           </div>
 
-          <!-- 方式A: 搭載キーのGemini（API経由） -->
           <div id="ai-view-api" class="card">
             <p class="hint">イラストを選ぶと、搭載されたGemini（共通AI／管理者キー）が自動で特徴を解析して3D化します。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
@@ -137,16 +152,15 @@
             <div id="ai-log" class="ai-log hidden"></div>
           </div>
 
-          <!-- 方式B: Geminiチャット出力コード直貼り（制限・混雑ゼロ） -->
           <div id="ai-view-paste" class="card hidden">
-            <p class="hint">API制限・混雑エラーなし！下のプロンプトをコピーして普段のGeminiにイラストと一緒に送り、返ってきたコードをここに貼るだけで3D化できます。</p>
+            <p class="hint">API制限・混雑エラーなし！下のv1.2高精細プロンプトをコピーして普段のGeminiにイラストと一緒に送り、返ってきたJSONを貼るだけで3D化できます。</p>
 
             <button id="btn-copy-prompt" type="button" class="secondary-btn full" style="margin-top:0; margin-bottom:10px;">
-              📋 Geminiチャット用プロンプトをコピー
+              📋 Geminiチャット用プロンプトをコピー（v1.2）
             </button>
 
             <label class="field-label" for="ai-paste-input">Geminiが出力したコード（返答まるごと貼付OK）</label>
-            <textarea id="ai-paste-input" rows="6" placeholder='{"name": "アステ", "hairColor": "#1e2238", ...}'></textarea>
+            <textarea id="ai-paste-input" rows="6" placeholder='{"name": "アステ代理", "hairColor": "#1e2238", ...}'></textarea>
 
             <div class="btn-row" style="margin-top:10px;">
               <button id="btn-apply-paste" type="button" class="primary-btn">🚀 コードから3D生成</button>
@@ -159,7 +173,7 @@
         <!-- 3. カスタムタブ -->
         <section id="panel-custom" class="panel">
           <div class="row-between">
-            <div class="section-title" style="margin:0;">パーツ＆カラー微調整</div>
+            <div class="section-title" style="margin:0;">パーツ＆ルック微調整</div>
             <button id="btn-random-avatar" class="mini-btn">🎲 ランダム</button>
           </div>
 
@@ -167,6 +181,14 @@
             <div class="form-grid">
               <label>代理の名前<input id="c-name" type="text" maxlength="24" /></label>
               <label>ひとこと設定<input id="c-tagline" type="text" maxlength="40" /></label>
+            </div>
+
+            <div class="sub-heading">アニメ塗り・輪郭線</div>
+            <div class="form-grid">
+              <label class="check-inline" style="padding-top:8px;"><input id="c-outline" type="checkbox" /> アニメ輪郭線（アウトライン）</label>
+              <label>輪郭線の色<input id="c-outline-color" type="color" /></label>
+              <label class="check-inline" style="padding-top:8px;"><input id="c-hair-gloss" type="checkbox" /> 髪の天使の輪ツヤ</label>
+              <label>空間オーラ色<input id="c-aura-color" type="color" /></label>
             </div>
 
             <div class="sub-heading">ヘア＆肌・フェイス</div>
@@ -191,7 +213,7 @@
                 </select>
               </label>
               <label>髪色（メイン）<input id="c-hair-color" type="color" /></label>
-              <label>髪色（インナー/先）<input id="c-hair-sub" type="color" /></label>
+              <label>髪色（毛先・インナー）<input id="c-hair-sub" type="color" /></label>
               <label>肌色<input id="c-skin" type="color" /></label>
               <label>ほっぺマーク
                 <select id="c-cheek-mark">
@@ -202,10 +224,18 @@
                   <option value="star">ミニ星</option>
                 </select>
               </label>
+              <label>口の形
+                <select id="c-mouth-style">
+                  <option value="normal">ナチュラル</option>
+                  <option value="smile">にっこり</option>
+                  <option value="cat">猫口（ω）</option>
+                  <option value="cool">クール</option>
+                </select>
+              </label>
               <label class="check-inline"><input id="c-ahoge" type="checkbox" /> アホ毛あり</label>
             </div>
 
-            <div class="sub-heading">瞳</div>
+            <div class="sub-heading">瞳（1024px高精細）</div>
             <div class="form-grid">
               <label>目の形
                 <select id="c-eye-shape">
@@ -225,6 +255,9 @@
               </label>
               <label>左目の色<input id="c-eye-left" type="color" /></label>
               <label>右目の色<input id="c-eye-right" type="color" /></label>
+              <label style="grid-column:1/-1;">目の大きさ（<span id="c-eye-size-val">1.00</span>x）
+                <input id="c-eye-size" type="range" min="0.80" max="1.22" step="0.02" value="1.00" />
+              </label>
             </div>
 
             <div class="sub-heading">衣装＆アクセサリー</div>
@@ -281,7 +314,6 @@
                   <option value="tie">ネクタイ</option>
                 </select>
               </label>
-              <label>空間オーラ色<input id="c-aura-color" type="color" /></label>
             </div>
 
             <div class="btn-row" style="margin-top:12px;">

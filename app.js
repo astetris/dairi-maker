@@ -44,21 +44,26 @@ const MODEL_CATALOG = [
   { id: "deep-research-pro-preview", label: "Deep Research Pro Preview（無料枠 0）", group: "paid", rpmLimit: 0, freeAvailable: false }
 ];
 
-const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文から「代理メーカー」用の3D VTuberアバター設計JSONを作る専門家です。
+const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文から「代理メーカー v1.2」用の高精細3D VTuberアバター設計JSONを作る専門家です。
 以下のJSON形式のみを厳密に出力してください（余分な解説文は不要）。
 {
-  "name": "日本語のキャラ名または代理名(15文字以内)",
+  "name": "日本語のキャラ名(15文字以内)",
   "tagline": "雰囲気を表す短いフレーズ(25文字以内)",
   "analysisNote": "イラストから読み取った特徴のコメント(80文字以内)",
   "skinColor": "#HEX",
   "blushColor": "#HEX",
   "cheekMark": "none | lines | bandaid | heart | star",
+  "mouthStyle": "normal | smile | cat | cool",
   "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
   "bangsStyle": "parted | straight | side | asymmetric",
   "hairColor": "#HEX",
   "hairSubColor": "#HEX",
-  "ahoge": true または false,
+  "hairGloss": true,
+  "ahoge": true,
+  "outlineEnabled": true,
+  "outlineColor": "#HEX",
   "eyeShape": "round | sharp | droopy | cat",
+  "eyeSize": 1.0,
   "eyeColorLeft": "#HEX",
   "eyeColorRight": "#HEX",
   "eyeHighlightStyle": "circle | star | cyber | heart",
@@ -73,14 +78,20 @@ const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文�
   "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
   "headwearColor": "#HEX",
   "neckwear": "none | choker | scarf | tie",
-  "bgTheme": "cyber | studio | pastel | night",
+  "effect": "none | sparkle | sweat | anger | heart | cyber_hud",
+  "bgTheme": "cyber | studio | pastel | night | sunset",
   "auraColor": "#HEX",
   "customParts": []
 }`;
 
-const PASTE_PROMPT_TEMPLATE = `添付したキャラクターイラスト（または以下のイメージ）を「代理メーカー」の3DアバターにするためのJSONコードを作ってください。
-以下のJSONスキーマで、コードブロック（json）だけ出力してください。
-特徴的な小物（髪飾り・バッジ・浮遊オーブなど）があれば customParts に最大8個まで追加してOKです（各要素: {"attach":"head または torso","shape":"sphere|box|cone|cylinder|torus|octahedron","color":"#HEX","pos":[x,y,z],"scale":[x,y,z],"rot":[rx,ry,rz],"emissive":false,"sway":false}）。
+const PASTE_PROMPT_TEMPLATE = `添付したキャラクターイラスト（または以下のイメージ）を「代理メーカー v1.2」の高精細アニメ調3DアバターにするためのJSONコードを作ってください。
+以下のJSONスキーマで、コードブロック（json）だけを出力してください。
+
+【高クオリティ再現のコツ】
+・髪色(hairColor)と毛先/インナー(hairSubColor)は少し明度差をつけると立体感が増します。
+・特徴的な小物（髪ピン・帽子・星飾り・浮遊クリスタル・肩パーツ・バッジなど）は customParts に最大24個まで自由に追加してください。
+  customParts各要素: {"attach":"head または torso","shape":"sphere|box|cone|cylinder|capsule|torus|ring|diamond","color":"#HEX","pos":[x,y,z],"scale":[x,y,z],"rot":[rx,ry,rz],"emissive":false,"sway":false,"spin":0}
+  座標目安: head中心は [0, 0.36, 0]（頭頂y=0.82, 顔前面z=0.42, 耳x=±0.40）、torso中心は [0, 0.55, 0]（胸前z=0.25, 肩x=±0.35,y=0.78）。
 
 {
   "name": "キャラ名(15文字以内)",
@@ -89,12 +100,17 @@ const PASTE_PROMPT_TEMPLATE = `添付したキャラクターイラスト（ま�
   "skinColor": "#HEX",
   "blushColor": "#HEX",
   "cheekMark": "none | lines | bandaid | heart | star",
+  "mouthStyle": "normal | smile | cat | cool",
   "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
   "bangsStyle": "parted | straight | side | asymmetric",
   "hairColor": "#HEX",
   "hairSubColor": "#HEX",
+  "hairGloss": true,
   "ahoge": true,
+  "outlineEnabled": true,
+  "outlineColor": "#1b1d30",
   "eyeShape": "round | sharp | droopy | cat",
+  "eyeSize": 1.0,
   "eyeColorLeft": "#HEX",
   "eyeColorRight": "#HEX",
   "eyeHighlightStyle": "circle | star | cyber | heart",
@@ -109,7 +125,8 @@ const PASTE_PROMPT_TEMPLATE = `添付したキャラクターイラスト（ま�
   "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
   "headwearColor": "#HEX",
   "neckwear": "none | choker | scarf | tie",
-  "bgTheme": "cyber | studio | pastel | night",
+  "effect": "none | sparkle | sweat | anger | heart | cyber_hud",
+  "bgTheme": "cyber | studio | pastel | night | sunset",
   "auraColor": "#HEX",
   "customParts": []
 }`;
@@ -534,6 +551,22 @@ function bindStudioControls() {
     });
   });
 
+  document.querySelectorAll(".fx-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".fx-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.engine.setEffect(btn.dataset.fx);
+    });
+  });
+
+  document.querySelectorAll(".cam-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".cam-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.engine.setCameraPreset(btn.dataset.cam);
+    });
+  });
+
   document.querySelectorAll(".bg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".bg-btn").forEach((b) => b.classList.remove("active"));
@@ -786,13 +819,11 @@ function setAiGenMode(mode) {
 function extractJsonObject(raw) {
   const text = String(raw || "").trim();
   if (!text) throw new Error("コードが空です");
-  // コードブロック優先抽出
   const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenceMatch ? fenceMatch[1].trim() : text;
   try {
     return JSON.parse(candidate);
   } catch {
-    // テキストが混ざっていても最初の { から最後の } を抽出
     const start = candidate.indexOf("{");
     const end = candidate.lastIndexOf("}");
     if (start >= 0 && end > start) {
@@ -826,12 +857,12 @@ function bindAIControls() {
   $("btn-copy-prompt").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(PASTE_PROMPT_TEMPLATE);
-      toast("プロンプトをコピーしました！Geminiにイラストと一緒に送ってね");
+      toast("v1.2プロンプトをコピーしました！Geminiにイラストと一緒に送ってね");
     } catch {
       $("ai-paste-input").value = PASTE_PROMPT_TEMPLATE;
       $("ai-paste-input").select();
       document.execCommand("copy");
-      toast("プロンプトをコピーしました！");
+      toast("v1.2プロンプトをコピーしました！");
     }
   });
 
@@ -1045,11 +1076,15 @@ async function pingSelectedModel() {
 
 // ===== カスタムUI =====
 const FIELD_MAP = [
-  ["c-name", "name"], ["c-tagline", "tagline"], ["c-skin", "skinColor"], ["c-cheek-mark", "cheekMark"],
+  ["c-name", "name"], ["c-tagline", "tagline"], ["c-skin", "skinColor"],
+  ["c-cheek-mark", "cheekMark"], ["c-mouth-style", "mouthStyle"],
   ["c-hair-style", "hairStyle"], ["c-bangs-style", "bangsStyle"],
-  ["c-hair-color", "hairColor"], ["c-hair-sub", "hairSubColor"], ["c-ahoge", "ahoge"],
-  ["c-eye-shape", "eyeShape"], ["c-eye-left", "eyeColorLeft"],
-  ["c-eye-right", "eyeColorRight"], ["c-eye-highlight", "eyeHighlightStyle"],
+  ["c-hair-color", "hairColor"], ["c-hair-sub", "hairSubColor"],
+  ["c-hair-gloss", "hairGloss"], ["c-ahoge", "ahoge"],
+  ["c-outline", "outlineEnabled"], ["c-outline-color", "outlineColor"],
+  ["c-eye-shape", "eyeShape"], ["c-eye-size", "eyeSize"],
+  ["c-eye-left", "eyeColorLeft"], ["c-eye-right", "eyeColorRight"],
+  ["c-eye-highlight", "eyeHighlightStyle"],
   ["c-outfit-style", "outfitStyle"], ["c-outfit-primary", "outfitPrimaryColor"],
   ["c-outfit-secondary", "outfitSecondaryColor"], ["c-outfit-accent", "outfitAccentColor"],
   ["c-glasses", "glasses"], ["c-glasses-color", "glassesColor"],
@@ -1066,8 +1101,12 @@ function syncFormFromRecipe(r) {
     if (el.type === "checkbox") el.checked = Boolean(r[key]);
     else el.value = r[key] ?? "";
   }
+  if ($("c-eye-size-val")) $("c-eye-size-val").textContent = Number(r.eyeSize || 1.0).toFixed(2);
   document.querySelectorAll(".bg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.bg === r.bgTheme);
+  });
+  document.querySelectorAll(".fx-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.fx === (r.effect || "none"));
   });
 }
 
@@ -1075,12 +1114,13 @@ function bindCustomControls() {
   for (const [id, key] of FIELD_MAP) {
     const el = $(id);
     if (!el) continue;
-    const ev = el.type === "text" || el.type === "color" ? "input" : "change";
+    const ev = (el.type === "text" || el.type === "color" || el.type === "range") ? "input" : "change";
     el.addEventListener(ev, () => {
-      const val = el.type === "checkbox" ? el.checked : el.value;
+      const val = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value;
       const next = { ...state.engine.recipe, [key]: val };
       state.engine.setRecipe(next);
       if (key === "name") $("active-avatar-name").textContent = val || "無名の代理";
+      if (key === "eyeSize" && $("c-eye-size-val")) $("c-eye-size-val").textContent = Number(val).toFixed(2);
     });
   }
 
@@ -1095,6 +1135,8 @@ function bindCustomControls() {
       hairColor: pick(["#1e293b", "#312e81", "#7c2d12", "#e2e8f0", "#be185d", "#0f766e"]),
       hairSubColor: pick(colors),
       cheekMark: pick(["none", "none", "lines", "bandaid", "heart", "star"]),
+      mouthStyle: pick(["normal", "smile", "cat", "cool"]),
+      eyeShape: pick(["round", "sharp", "droopy", "cat"]),
       eyeColorLeft: pick(colors),
       eyeColorRight: pick(colors),
       outfitStyle: pick(["cyber_jacket", "hoodie", "blazer", "sailor", "tshirt"]),
@@ -1102,6 +1144,7 @@ function bindCustomControls() {
       glasses: pick(["none", "underrim", "round", "cyber_visor"]),
       earring: pick(["none", "diamond_left", "diamond", "ring", "cross"]),
       headwear: pick(["none", "headphones", "cat_ears", "fox_ears", "halo", "horns"]),
+      effect: pick(["none", "sparkle", "heart", "cyber_hud"]),
       auraColor: pick(colors),
       customParts: []
     };
