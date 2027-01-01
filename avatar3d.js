@@ -20,10 +20,12 @@ export const DEFAULT_RECIPE = {
   eyeColorLeft: "#38bdf8",
   eyeColorRight: "#a855f7",
   eyeHighlightStyle: "cyber",
+  eyelinerColor: "#171422",
   outfitStyle: "cyber_jacket",
   outfitPrimaryColor: "#1b2238",
   outfitSecondaryColor: "#e2e8f0",
   outfitAccentColor: "#38bdf8",
+  outfitInnerColor: "#2c2e38",
   glasses: "underrim",
   glassesColor: "#cbd5e1",
   earring: "none",
@@ -518,7 +520,8 @@ export class DairiAvatarEngine {
       this.torsoGroup.add(neonRing);
     } else if (r.outfitStyle === "hoodie") {
       // 重ね着の白Tチラ見え
-      const tee = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.12, 20), out2);
+      const innerMat = this._toon(r.outfitInnerColor || "#2c2e38");
+      const tee = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.185, 0.15, 22), innerMat);
       tee.position.set(0, 0.83, 0.04);
       this.torsoGroup.add(tee);
 
@@ -654,7 +657,36 @@ export class DairiAvatarEngine {
     });
 
     // ピアス
-    if (r.earring && r.earring !== "none") {
+    if (r.earring === "hollow_diamond") {
+      const studMat = this._toon("#18181b");
+      [-1, 1].forEach((s) => {
+        const stud = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), studMat);
+        stud.position.set(s * 0.392, 0.255, 0.028);
+        this.headPivot.add(stud);
+      });
+      const frameMat = this._toon(r.earringColor || "#c81e2b", r.earringColor || "#c81e2b", 0.28);
+      const ep = new THREE.Group();
+      ep.position.set(-0.408, 0.235, 0.032);
+      const ringConnector = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.004, 6, 12), studMat);
+      ringConnector.rotation.y = Math.PI / 2;
+      ringConnector.position.y = -0.006;
+      ep.add(ringConnector);
+      // 4本のシャープな辺で中抜きひし形フレームを構成
+      const segs = [
+        { x:  0.026, y: -0.048, rz:  0.58 },
+        { x: -0.026, y: -0.048, rz: -0.58 },
+        { x:  0.026, y: -0.118, rz: -0.58 },
+        { x: -0.026, y: -0.118, rz:  0.58 }
+      ];
+      segs.forEach((sg) => {
+        const bar = this._createOutlinedMesh(new THREE.BoxGeometry(0.014, 0.088, 0.014), frameMat, 0.004);
+        bar.position.set(sg.x, sg.y, 0);
+        bar.rotation.z = sg.rz;
+        ep.add(bar);
+      });
+      this.headPivot.add(ep);
+      this.swayParts.push({ obj: ep, baseZ: 0, factor: 1.25 });
+    } else if (r.earring && r.earring !== "none") {
       const eMat = this._toon(r.earringColor || "#ef4444", r.earringColor || "#ef4444", 0.4);
       const sides = (r.earring === "diamond_left" || r.earring === "cross") ? [-1] : [-1, 1];
       sides.forEach((s) => {
@@ -1100,7 +1132,8 @@ export class DairiAvatarEngine {
       studio: ["#111827", "#1f2937", "#0f172a"],
       pastel: ["#fce7f3", "#e0e7ff", "#dbeafe"],
       night: ["#030616", "#0b1332", "#172554"],
-      sunset: ["#2e1065", "#9d174d", "#fb923c"]
+      sunset: ["#2e1065", "#9d174d", "#fb923c"],
+      lavender_star: ["#dcd2f8", "#e3dbfa", "#d6cbf5"]
     };
     const pal = palettes[theme] || palettes.cyber;
     this.scene.background = new THREE.Color(pal[1]);
@@ -1110,6 +1143,41 @@ export class DairiAvatarEngine {
       new THREE.MeshBasicMaterial({ map: createSkyDomeTexture(pal[0], pal[1], pal[2]), side: THREE.BackSide, depthWrite: false })
     );
     this.envGroup.add(dome);
+
+    if (theme === "lavender_star") {
+      // 背後の大きな白い円
+      const backCircle = new THREE.Mesh(
+        new THREE.CircleGeometry(1.52, 64),
+        new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.94, depthWrite: false })
+      );
+      backCircle.position.set(0, 1.28, -2.2);
+      this.envGroup.add(backCircle);
+
+      // 白い4芒星キラキラを周囲に配置
+      [
+        [-1.38, 1.82, -1.3, 0.30], [1.26, 2.02, -1.3, 0.36],
+        [1.46, 1.62, -1.4, 0.22], [-1.52, 1.48, -1.4, 0.16],
+        [-1.32, 0.56, -1.3, 0.24], [1.34, 0.72, -1.3, 0.20]
+      ].forEach(([sx, sy, sz, sc]) => {
+        const star = this._makeIconSprite((ctx, s) => {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          const cx = s / 2, cy = s / 2, ro = s * 0.44, ri = s * 0.12;
+          for (let k = 0; k < 8; k++) {
+            const rad = k % 2 === 0 ? ro : ri;
+            const a = (k * Math.PI) / 4;
+            const px = cx + Math.cos(a) * rad;
+            const py = cy + Math.sin(a) * rad;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }, 96);
+        star.position.set(sx, sy, sz);
+        star.scale.set(sc, sc, 1);
+        this.envGroup.add(star);
+      });
+    }
 
     if (theme === "cyber") {
       const grid = new THREE.GridHelper(18, 30, aura, 0x1e293b);
@@ -1304,6 +1372,22 @@ export class DairiAvatarEngine {
         ctx.fillStyle = "#fbbf24";
         ctx.font = "bold 56px sans-serif";
         ctx.fillText("★", 252, 632);
+      } else if (r.cheekMark === "exclamation4") {
+        ctx.strokeStyle = "#3a2326";
+        ctx.fillStyle = "#3a2326";
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = "round";
+        for (let i = 0; i < 4; i++) {
+          const lx = 280 + i * 21;
+          const ly = 568 - i * 3;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 4, ly + 36);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(lx + 5.5, ly + 50, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -1448,14 +1532,29 @@ export class DairiAvatarEngine {
       ctx.quadraticCurveTo(0, -eh - 12, ew + 6, -14 - dir * tilt);
       ctx.stroke();
 
-      // 目尻のまつ毛ハネ
-      ctx.lineWidth = 11;
-      ctx.beginPath();
+      // 目尻のアイライン＆まつ毛ハネ（赤い跳ね上げライン対応）
+      const linerCol = r.eyelinerColor || "#171422";
       const outerX = dir < 0 ? -ew - 4 : ew + 4;
-      const outerY = -14 + (dir < 0 ? -tilt : -tilt);
-      ctx.moveTo(outerX, outerY);
-      ctx.lineTo(outerX + dir * 18, outerY - 14);
-      ctx.stroke();
+      const outerY = -14 - tilt;
+      ctx.fillStyle = linerCol;
+      ctx.beginPath();
+      ctx.moveTo(outerX - dir * 32, outerY - 10);
+      ctx.quadraticCurveTo(outerX + dir * 4, outerY - 2, outerX + dir * 28, outerY - 22);
+      ctx.quadraticCurveTo(outerX + dir * 8, outerY + 14, outerX - dir * 18, outerY + 12);
+      ctx.closePath();
+      ctx.fill();
+
+      // 下目尻のさりげない差し色ライン
+      if (linerCol.toLowerCase() !== "#171422") {
+        ctx.strokeStyle = linerCol;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(outerX - dir * 6, outerY + 26);
+        ctx.lineTo(outerX - dir * 32, outerY + 46);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
       // 下まつ毛の繊細なライン
       ctx.strokeStyle = "rgba(40, 30, 50, 0.45)";
