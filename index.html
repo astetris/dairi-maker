@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#090b14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>代理メーカー | AI 3D VTuber Studio</title>
-  <link rel="manifest" href="./manifest.json" />
+  <title>代理メーカー v2.0 | Live2D風 & AI VTuber Studio</title>
+  <link rel="manifest" href="./manifest.json?v=2.0.0" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=2.0.0" />
   <script type="importmap">
   {
     "imports": {
@@ -21,14 +21,15 @@
 <body>
   <div id="app">
     <main id="stage-wrap">
-      <canvas id="viewport-canvas"></canvas>
+      <canvas id="viewport-2d"></canvas>
+      <canvas id="viewport-vrm" class="hidden"></canvas>
 
       <header class="top-bar">
         <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
-            <div class="brand-title">代理メーカー <span class="ver-tag">v1.2.1</span></div>
-            <div id="active-avatar-name" class="brand-sub">デフォルト代理</div>
+            <div class="brand-title">代理メーカー <span class="ver-tag">v2.0</span></div>
+            <div id="active-avatar-name" class="brand-sub">アステ代理</div>
           </div>
         </div>
         <div class="top-actions">
@@ -53,7 +54,7 @@
       <button id="btn-toggle-dock" class="dock-handle" type="button">▲ パネルを広くする</button>
       <nav class="tab-bar">
         <button class="tab-btn active" data-tab="studio">🎥 スタジオ</button>
-        <button class="tab-btn" data-tab="ai">✨ AI 3D化</button>
+        <button class="tab-btn" data-tab="ai">✨ AI生成</button>
         <button class="tab-btn" data-tab="custom">🎨 カスタム</button>
         <button class="tab-btn" data-tab="slots">👥 マイ代理</button>
         <button class="tab-btn" data-tab="settings">⚙️ 設定</button>
@@ -62,6 +63,36 @@
       <div class="panel-scroll">
         <!-- 1. スタジオタブ -->
         <section id="panel-studio" class="panel active">
+          <div class="section-title">描画エンジン切替（超高精細 v2.0）</div>
+          <div class="engine-switch">
+            <button type="button" class="engine-btn active" data-engine="anime25d">✨ 2.5Dアニメ代理</button>
+            <button type="button" class="engine-btn" data-engine="photo25d">🖼️ 原画そのままLive</button>
+            <button type="button" class="engine-btn" data-engine="vrm3d">🧊 VRM 3D読込</button>
+          </div>
+
+          <!-- 原画そのままLive設定ボックス -->
+          <div id="box-photo25d" class="card hidden" style="margin-bottom:10px;">
+            <p class="hint">自分の立ち絵・イラストをそのまま100%高画質でLive2D風に動かします（立体傾き＋呼吸＋揺れ＋瞬き＆口パク）。</p>
+            <button id="btn-pick-photo" type="button" class="primary-btn full" style="margin-top:0; margin-bottom:8px;">🖼️ 原画イラストを読み込む</button>
+            <input id="photo-live-input" type="file" accept="image/*" hidden />
+            <label class="switch-row"><span>イラスト上にまばたき合成</span><input id="photo-blink" type="checkbox" checked /></label>
+            <label class="switch-row"><span>イラスト上に口パク合成</span><input id="photo-mouth" type="checkbox" checked /></label>
+            <div class="form-grid" style="margin-top:6px;">
+              <label>目の高さ<input id="photo-eye-y" type="range" min="0.20" max="0.65" step="0.005" value="0.405" /></label>
+              <label>目の間隔<input id="photo-eye-span" type="range" min="0.05" max="0.22" step="0.005" value="0.115" /></label>
+              <label>目のサイズ<input id="photo-eye-scale" type="range" min="0.5" max="1.8" step="0.05" value="1.0" /></label>
+              <label>口の高さ<input id="photo-mouth-y" type="range" min="0.35" max="0.78" step="0.005" value="0.515" /></label>
+            </div>
+          </div>
+
+          <!-- VRM 3D読込ボックス -->
+          <div id="box-vrm3d" class="card hidden" style="margin-bottom:10px;">
+            <p class="hint">VRoid Studio等で作成した本格3Dモデル（.vrm）を読み込んで、カメラ顔認識＆マイク口パクで動かせます。</p>
+            <button id="btn-pick-vrm" type="button" class="primary-btn full" style="margin-top:0;">🧊 .vrm ファイルを選択して読み込む</button>
+            <input id="vrm-file-input" type="file" accept=".vrm" hidden />
+            <div id="vrm-status-text" class="hint" style="margin:8px 0 0;">未読み込み</div>
+          </div>
+
           <div class="section-title">表情ショートカット</div>
           <div class="chip-grid">
             <button class="expr-btn active" data-expr="neutral">🙂 通常</button>
@@ -74,8 +105,8 @@
 
           <div class="section-title">感情エフェクト</div>
           <div class="chip-grid">
-            <button class="fx-btn active" data-fx="none">✖ なし</button>
-            <button class="fx-btn" data-fx="sparkle">✨ キラキラ</button>
+            <button class="fx-btn" data-fx="none">✖ なし</button>
+            <button class="fx-btn active" data-fx="sparkle">✨ キラキラ</button>
             <button class="fx-btn" data-fx="sweat">💦 汗</button>
             <button class="fx-btn" data-fx="anger">💢 怒り</button>
             <button class="fx-btn" data-fx="heart">💖 ハート</button>
@@ -89,12 +120,12 @@
             <button class="cam-btn" data-cam="upper">🧍 上半身</button>
           </div>
           <div class="chip-grid">
-            <button class="bg-btn active" data-bg="cyber">🌃 サイバー</button>
+            <button class="bg-btn active" data-bg="lavender_star">✨ ラベンダー星</button>
+            <button class="bg-btn" data-bg="cyber">🌃 サイバー</button>
             <button class="bg-btn" data-bg="studio">🎬 スタジオ</button>
             <button class="bg-btn" data-bg="pastel">☁️ パステル</button>
             <button class="bg-btn" data-bg="night">🌌 星空</button>
             <button class="bg-btn" data-bg="sunset">🌅 夕焼け</button>
-            <button class="bg-btn" data-bg="lavender_star">✨ ラベンダー星</button>
             <button class="bg-btn" data-bg="chroma_green">🟩 透過GB</button>
           </div>
 
@@ -107,22 +138,13 @@
             <input id="mic-sensitivity" type="range" min="0.5" max="4.0" step="0.1" value="1.8" />
             <div class="meter-track"><div id="mic-meter-fill"></div></div>
 
-            <label class="switch-row">
-              <span>カメラ映像プレビュー表示</span>
-              <input id="toggle-pip" type="checkbox" checked />
-            </label>
-            <label class="switch-row">
-              <span>自動まばたき（カメラOFF時）</span>
-              <input id="toggle-autoblink" type="checkbox" checked />
-            </label>
-            <label class="switch-row">
-              <span>しゃべるテストデモ</span>
-              <input id="toggle-demo-talk" type="checkbox" />
-            </label>
+            <label class="switch-row"><span>カメラ映像プレビュー表示</span><input id="toggle-pip" type="checkbox" checked /></label>
+            <label class="switch-row"><span>自動まばたき（カメラOFF時）</span><input id="toggle-autoblink" type="checkbox" checked /></label>
+            <label class="switch-row"><span>しゃべるテストデモ</span><input id="toggle-demo-talk" type="checkbox" /></label>
           </div>
         </section>
 
-        <!-- 2. AI 3D化タブ -->
+        <!-- 2. AI生成タブ -->
         <section id="panel-ai" class="panel">
           <div class="row-between">
             <div class="section-title" style="margin:0;">生成方式を選択</div>
@@ -135,7 +157,7 @@
           </div>
 
           <div id="ai-view-api" class="card">
-            <p class="hint">イラストを選ぶと、搭載されたGemini（共通AI／管理者キー）が自動で特徴を解析して3D化します。</p>
+            <p class="hint">2Dイラストを選ぶと、搭載Geminiが髪・瞳・アイライン・ピアス・衣装まで解析して2.5Dアニメ代理に反映します。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
               <img id="ai-preview-img" class="hidden" alt="プレビュー" />
               <div id="ai-drop-text">
@@ -147,24 +169,24 @@
             </label>
 
             <label class="field-label" for="ai-extra-prompt">追加のこだわり・イメージ指示（任意）</label>
-            <textarea id="ai-extra-prompt" rows="3" placeholder="例：サイバーパンク風に、左目だけ水色のオッドアイ、下の縁がないメガネを付けて"></textarea>
+            <textarea id="ai-extra-prompt" rows="3" placeholder="例：赤い目尻アイライン、左耳に赤いダイヤピアス、グレーパーカー"></textarea>
 
-            <button id="btn-ai-generate" class="primary-btn full">✨ 搭載Geminiで3Dアバターを生成</button>
+            <div class="btn-row" style="margin-top:10px;">
+              <button id="btn-ai-generate" class="primary-btn">✨ 搭載Geminiで代理生成</button>
+              <button id="btn-use-as-photo" type="button" class="secondary-btn">🖼️ 原画そのままLive化</button>
+            </div>
             <div id="ai-log" class="ai-log hidden"></div>
           </div>
 
           <div id="ai-view-paste" class="card hidden">
-            <p class="hint">API制限・混雑エラーなし！下のv1.2高精細プロンプトをコピーして普段のGeminiにイラストと一緒に送り、返ってきたJSONを貼るだけで3D化できます。</p>
-
+            <p class="hint">API制限・混雑ゼロ！プロンプトをコピーして普段のGeminiにイラストと送り、返答JSONを貼るだけで高精細2.5D代理を生成します。</p>
             <button id="btn-copy-prompt" type="button" class="secondary-btn full" style="margin-top:0; margin-bottom:10px;">
-              📋 Geminiチャット用プロンプトをコピー（v1.2）
+              📋 Geminiチャット用プロンプトをコピー（v2.0）
             </button>
-
             <label class="field-label" for="ai-paste-input">Geminiが出力したコード（返答まるごと貼付OK）</label>
-            <textarea id="ai-paste-input" rows="6" placeholder='{"name": "アステ代理", "hairColor": "#1e2238", ...}'></textarea>
-
+            <textarea id="ai-paste-input" rows="6" placeholder='{"name": "アステ代理", "hairColor": "#252b48", ...}'></textarea>
             <div class="btn-row" style="margin-top:10px;">
-              <button id="btn-apply-paste" type="button" class="primary-btn">🚀 コードから3D生成</button>
+              <button id="btn-apply-paste" type="button" class="primary-btn">🚀 コードから生成</button>
               <button id="btn-clear-paste" type="button" class="secondary-btn" style="flex:0 0 84px;">クリア</button>
             </div>
             <div id="ai-paste-log" class="ai-log hidden"></div>
@@ -184,11 +206,11 @@
               <label>ひとこと設定<input id="c-tagline" type="text" maxlength="40" /></label>
             </div>
 
-            <div class="sub-heading">アニメ塗り・輪郭線</div>
+            <div class="sub-heading">アニメ線画＆ツヤ</div>
             <div class="form-grid">
-              <label class="check-inline" style="padding-top:8px;"><input id="c-outline" type="checkbox" /> アニメ輪郭線（アウトライン）</label>
-              <label>輪郭線の色<input id="c-outline-color" type="color" /></label>
-              <label class="check-inline" style="padding-top:8px;"><input id="c-hair-gloss" type="checkbox" /> 髪の天使の輪ツヤ</label>
+              <label class="check-inline" style="padding-top:8px;"><input id="c-outline" type="checkbox" /> 色トレス輪郭線</label>
+              <label>輪郭線ベース色<input id="c-outline-color" type="color" /></label>
+              <label class="check-inline" style="padding-top:8px;"><input id="c-hair-gloss" type="checkbox" /> 髪の天使の輪ハイライト</label>
               <label>空間オーラ色<input id="c-aura-color" type="color" /></label>
             </div>
 
@@ -196,8 +218,8 @@
             <div class="form-grid">
               <label>髪型
                 <select id="c-hair-style">
+                  <option value="wolf">ショートウルフ</option>
                   <option value="short">ショート</option>
-                  <option value="wolf">ウルフカット</option>
                   <option value="bob">ボブ</option>
                   <option value="long">ロング</option>
                   <option value="twintail">ツインテール</option>
@@ -219,30 +241,30 @@
               <label>ほっぺマーク
                 <select id="c-cheek-mark">
                   <option value="none">なし</option>
+                  <option value="exclamation4">!!!!（4本＋点）</option>
                   <option value="lines">斜め線マーク</option>
                   <option value="bandaid">絆創膏</option>
                   <option value="heart">ミニハート</option>
                   <option value="star">ミニ星</option>
-                  <option value="exclamation4">!!!!（4本＋点）</option>
                 </select>
               </label>
               <label>口の形
                 <select id="c-mouth-style">
+                  <option value="smile">やさしい微笑み</option>
                   <option value="normal">ナチュラル</option>
-                  <option value="smile">にっこり</option>
                   <option value="cat">猫口（ω）</option>
                   <option value="cool">クール</option>
                 </select>
               </label>
-              <label class="check-inline"><input id="c-ahoge" type="checkbox" /> アホ毛あり</label>
+              <label class="check-inline"><input id="c-ahoge" type="checkbox" /> アホ毛・ハネ毛あり</label>
             </div>
 
-            <div class="sub-heading">瞳（1024px高精細）</div>
+            <div class="sub-heading">瞳＆アイライン</div>
             <div class="form-grid">
               <label>目の形
                 <select id="c-eye-shape">
+                  <option value="sharp">クール・切れ長</option>
                   <option value="round">ぱっちり</option>
-                  <option value="sharp">クール・つり目</option>
                   <option value="droopy">やさしいタレ目</option>
                   <option value="cat">猫目</option>
                 </select>
@@ -258,7 +280,7 @@
               <label>左目の色<input id="c-eye-left" type="color" /></label>
               <label>右目の色<input id="c-eye-right" type="color" /></label>
               <label>目尻アイライン色<input id="c-eyeliner-color" type="color" /></label>
-              <label style="grid-column:1/-1;">目の大きさ（<span id="c-eye-size-val">1.00</span>x）
+              <label>目の大きさ（<span id="c-eye-size-val">1.00</span>x）
                 <input id="c-eye-size" type="range" min="0.80" max="1.22" step="0.02" value="1.00" />
               </label>
             </div>
@@ -267,17 +289,17 @@
             <div class="form-grid">
               <label>衣装
                 <select id="c-outfit-style">
+                  <option value="hoodie">フードパーカー</option>
                   <option value="cyber_jacket">サイバージャケット</option>
-                  <option value="hoodie">パーカー</option>
                   <option value="blazer">ブレザー制服</option>
                   <option value="sailor">セーラー服</option>
                   <option value="tshirt">ストリートT</option>
                 </select>
               </label>
               <label>衣装メイン色<input id="c-outfit-primary" type="color" /></label>
-              <label>衣装サブ色<input id="c-outfit-secondary" type="color" /></label>
-              <label>ネオン/差し色<input id="c-outfit-accent" type="color" /></label>
-              <label>インナー色（パーカー中）<input id="c-outfit-inner" type="color" /></label>
+              <label>衣装サブ/紐色<input id="c-outfit-secondary" type="color" /></label>
+              <label>差し色/金具色<input id="c-outfit-accent" type="color" /></label>
+              <label>インナー色<input id="c-outfit-inner" type="color" /></label>
               <label>アイウェア
                 <select id="c-glasses">
                   <option value="none">なし</option>
@@ -291,11 +313,11 @@
               <label>ピアス
                 <select id="c-earring">
                   <option value="none">なし</option>
+                  <option value="hollow_diamond">中抜きダイヤ＋両耳スタッド</option>
                   <option value="diamond_left">ダイヤ（片耳）</option>
                   <option value="diamond">ダイヤ（両耳）</option>
                   <option value="ring">リングピアス</option>
                   <option value="cross">クロス（片耳）</option>
-                  <option value="hollow_diamond">中抜きダイヤ＋両耳スタッド</option>
                 </select>
               </label>
               <label>ピアス色<input id="c-earring-color" type="color" /></label>
@@ -452,6 +474,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2.0.0"></script>
 </body>
 </html>
