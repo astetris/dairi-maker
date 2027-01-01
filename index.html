@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>代理メーカー v2.0 | Live2D風 & AI VTuber Studio</title>
-  <link rel="manifest" href="./manifest.json?v=2.0.0" />
+  <link rel="manifest" href="./manifest.json?v=2.1.0" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.0.0" />
+  <link rel="stylesheet" href="./style.css?v=2.1.0" />
   <script type="importmap">
   {
     "imports": {
@@ -28,7 +28,7 @@
         <div id="brand-trigger" class="brand-chip" title="代理メーカー">
           <span class="brand-dot"></span>
           <div>
-            <div class="brand-title">代理メーカー <span class="ver-tag">v2.0</span></div>
+            <div class="brand-title">代理メーカー <span class="ver-tag">v2.1</span></div>
             <div id="active-avatar-name" class="brand-sub">アステ代理</div>
           </div>
         </div>
@@ -137,6 +137,12 @@
             </div>
             <input id="mic-sensitivity" type="range" min="0.5" max="4.0" step="0.1" value="1.8" />
             <div class="meter-track"><div id="mic-meter-fill"></div></div>
+            <div class="row-between" style="margin-top:8px;">
+              <label for="motion-smooth">動きの滑らかさ（ブレ抑制）</label>
+              <span id="motion-smooth-val">1.0x</span>
+            </div>
+            <input id="motion-smooth" type="range" min="0.5" max="1.8" step="0.1" value="1.0" />
+
 
             <label class="switch-row"><span>カメラ映像プレビュー表示</span><input id="toggle-pip" type="checkbox" checked /></label>
             <label class="switch-row"><span>自動まばたき（カメラOFF時）</span><input id="toggle-autoblink" type="checkbox" checked /></label>
@@ -474,6 +480,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="./app.js?v=2.0.0"></script>
+  <script type="module" src="./app.js?v=2.1.0"></script>
 </body>
 </html>

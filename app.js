@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
 import { FIREBASE_CONFIG } from "./firebase-config.js";
-import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.0.0";
+import { DairiLive2DEngine, DEFAULT_RECIPE } from "./live2d_engine.js?v=2.1.0";
 
 const $ = (id) => document.getElementById(id);
 const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
@@ -155,7 +155,7 @@ async function switchEngineMode(mode) {
     state.engine2d.setActive(false);
     if (!state.engineVrm) {
       $("vrm-status-text").textContent = "VRMエンジンを初期化中...";
-      const mod = await import("./vrm_engine.js?v=2.0.0");
+      const mod = await import("./vrm_engine.js?v=2.1.0");
       state.engineVrm = new mod.DairiVRMEngine($("viewport-vrm"));
       state.engineVrm.setBackground(state.engine2d.recipe.bgTheme);
       $("vrm-status-text").textContent = "準備完了：上のボタンから .vrm ファイルを選んでください";
@@ -296,7 +296,7 @@ function renderUsageMonitor() {
 // ===== 初期化 =====
 window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js?v=2.0.0").then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=2.1.0").then((reg) => reg.update()).catch(() => {});
   }
 
   state.engine2d = new DairiLive2DEngine($("viewport-2d"));
@@ -541,6 +541,13 @@ function bindStudioControls() {
   });
 
   $("mic-sensitivity").addEventListener("input", (e) => { $("mic-sens-val").textContent = `${Number(e.target.value).toFixed(1)}x`; });
+  if ($("motion-smooth")) {
+    $("motion-smooth").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("motion-smooth-val").textContent = `${v.toFixed(1)}x`;
+      state.engine2d.setSmoothness(v);
+    });
+  }
   $("toggle-pip").addEventListener("change", (e) => { $("cam-pip").classList.toggle("hidden", !e.target.checked || !state.camActive); });
   $("toggle-autoblink").addEventListener("change", (e) => { state.engine2d.autoBlink = e.target.checked && !state.camActive; });
   $("toggle-demo-talk").addEventListener("change", (e) => { state.engine2d.demoTalk = e.target.checked; });

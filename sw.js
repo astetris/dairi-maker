@@ -1,4 +1,4 @@
-const CACHE_NAME = "dairi-maker-v2.0.0";
+const CACHE_NAME = "dairi-maker-v2.1.0";
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
