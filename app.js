@@ -13,11 +13,68 @@ import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { DairiAvatarEngine, DEFAULT_RECIPE } from "./avatar3d.js";
 
 const $ = (id) => document.getElementById(id);
+const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
 const STORAGE_KEY_API = "dairi_gemini_api_key";
 const STORAGE_KEY_MODEL = "dairi_gemini_model";
 const STORAGE_KEY_LOCAL_SLOTS = "dairi_local_slots_v1";
+const STORAGE_KEY_USAGE = "dairi_model_usage_v1";
 
-// ===== 状態管理 =====
+// 使えるモデルも使えないモデル(無料枠0)も全網羅カタログ
+const MODEL_CATALOG = [
+  // 自動
+  { id: "auto", label: "⚡ 自動リレー（無料枠モデルを自動選択・推奨）", group: "auto", rpmLimit: 55, freeAvailable: true },
+  // 無料枠あり（テキスト・画像解析対応）
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（高精度 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite（広枠 / 15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
+  { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite（広枠 / 15 RPM）", group: "free", rpmLimit: 15, freeAvailable: true },
+  { id: "gemini-3-flash", label: "Gemini 3 Flash（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-helium", label: "Gemini Helium（最新 / 5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen（5 RPM）", group: "free", rpmLimit: 5, freeAvailable: true },
+  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite（10 RPM）", group: "free", rpmLimit: 10, freeAvailable: true },
+  { id: "gemma-4-31b-it", label: "Gemma 4 31B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
+  { id: "gemma-4-26b-a4b-it", label: "Gemma 4 26B（30 RPM / 実験枠）", group: "free", rpmLimit: 30, freeAvailable: true },
+  // 無料枠0・有料枠／非対応モデル（選択可能）
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-4-argon", label: "Gemini 4 Argon（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-3.1-pro", label: "Gemini 3.1 Pro（無料枠 0 / 有料向け）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-2.0-flash", label: "Gemini 2 Flash（無料枠 0 / 終了枠）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-2.0-flash-lite", label: "Gemini 2 Flash Lite（無料枠 0 / 終了枠）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "gemini-omni-1.2-flash", label: "Gemini Omni 1.2 Flash（無料枠 0）", group: "paid", rpmLimit: 0, freeAvailable: false },
+  { id: "deep-research-pro-preview", label: "Deep Research Pro Preview（無料枠 0）", group: "paid", rpmLimit: 0, freeAvailable: false }
+];
+
+const SYSTEM_PROMPT = `あなたは2Dキャラクターイラストや説明文から3D VTuberアバターの設計JSONを作る専門家です。
+必ず次のJSONスキーマのみを厳密に返してください（マークダウンや余分な文章は不要）。
+{
+  "name": "日本語のキャラ名または代理名(15文字以内)",
+  "tagline": "キャラの雰囲気を表す短いフレーズ(25文字以内)",
+  "analysisNote": "イラストから読み取った特徴の簡潔な日本語コメント(80文字以内)",
+  "skinColor": "#HEX",
+  "blushColor": "#HEX",
+  "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
+  "bangsStyle": "parted | straight | side | asymmetric",
+  "hairColor": "#HEX",
+  "hairSubColor": "#HEX",
+  "ahoge": true または false,
+  "eyeShape": "round | sharp | droopy | cat",
+  "eyeColorLeft": "#HEX",
+  "eyeColorRight": "#HEX",
+  "eyeHighlightStyle": "circle | star | cyber | heart",
+  "outfitStyle": "cyber_jacket | hoodie | blazer | sailor | tshirt",
+  "outfitPrimaryColor": "#HEX",
+  "outfitSecondaryColor": "#HEX",
+  "outfitAccentColor": "#HEX",
+  "glasses": "none | underrim | round | square | cyber_visor",
+  "glassesColor": "#HEX",
+  "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
+  "headwearColor": "#HEX",
+  "neckwear": "none | choker | scarf | tie",
+  "bgTheme": "cyber | studio | pastel | night",
+  "auraColor": "#HEX"
+}`;
+
 const state = {
   engine: null,
   auth: null,
@@ -28,7 +85,7 @@ const state = {
   activeSlotId: null,
   selectedImageB64: null,
   selectedImageMime: "image/jpeg",
-  // カメラ＆トラッキング
+  workerStats: {},
   camActive: false,
   camStream: null,
   faceLandmarker: null,
@@ -36,13 +93,11 @@ const state = {
   lastVideoTime: -1,
   recenterOffset: { yaw: 0, pitch: 0, roll: 0 },
   lastRawHead: { yaw: 0, pitch: 0, roll: 0 },
-  // マイク
   micActive: false,
   micStream: null,
   audioCtx: null,
   analyser: null,
   micRaf: null,
-  // 録画
   recorder: null,
   recChunks: []
 };
@@ -55,6 +110,131 @@ function toast(msg) {
   el._t = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
+// ===== 使用量トラッカー =====
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function loadUsageStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_USAGE) || "{}");
+    if (raw.day !== todayStr()) return { day: todayStr(), totalReqs: 0, totalTokens: 0, models: {} };
+    return raw;
+  } catch {
+    return { day: todayStr(), totalReqs: 0, totalTokens: 0, models: {} };
+  }
+}
+
+function recordLocalUsage(modelId, ok, status, usageMeta = null, errMsg = "") {
+  const store = loadUsageStore();
+  const now = Date.now();
+  if (!store.models[modelId]) {
+    store.models[modelId] = { hits: [], todayCount: 0, tokens: 0, lastOk: null, lastStatus: null, lastError: "" };
+  }
+  const m = store.models[modelId];
+  m.hits = (m.hits || []).filter((t) => now - t < 60_000);
+  m.hits.push(now);
+  m.todayCount = (m.todayCount || 0) + 1;
+  const tok = Number(usageMeta?.totalTokenCount || 0);
+  m.tokens = (m.tokens || 0) + tok;
+  m.lastOk = ok;
+  m.lastStatus = status;
+  m.lastError = String(errMsg || "").slice(0, 100);
+  store.totalReqs = (store.totalReqs || 0) + 1;
+  store.totalTokens = (store.totalTokens || 0) + tok;
+  localStorage.setItem(STORAGE_KEY_USAGE, JSON.stringify(store));
+  renderUsageMonitor();
+}
+
+async function fetchWorkerStatus() {
+  try {
+    const res = await fetch(`${SHARED_AI_PROXY_URL}/status`);
+    if (res.ok) {
+      const json = await res.json();
+      state.workerStats = json.stats || {};
+    }
+  } catch (e) {
+    console.warn("Worker status取得スキップ:", e);
+  }
+  renderUsageMonitor();
+}
+
+function getSelectedModelId() {
+  const sel = $("gemini-model").value;
+  if (sel === "custom") return ($("gemini-model-custom").value || "").trim() || "gemini-3.8-flash";
+  return sel || "auto";
+}
+
+function updateModeBadge() {
+  const hasKey = Boolean((localStorage.getItem(STORAGE_KEY_API) || "").trim());
+  const model = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
+  $("ai-active-mode-badge").textContent = `${hasKey ? "個人キー" : "共通AI"} · ${model}`;
+  $("stat-conn-mode").textContent = hasKey ? "個人APIキー" : "共通AI";
+}
+
+function renderUsageMonitor() {
+  const store = loadUsageStore();
+  const now = Date.now();
+  const currentModel = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
+  $("stat-today-reqs").textContent = `${store.totalReqs || 0} 回`;
+  $("stat-today-tokens").textContent = `${(store.totalTokens || 0).toLocaleString()} tok`;
+  updateModeBadge();
+
+  const list = $("model-usage-list");
+  list.innerHTML = "";
+  const hasPersonalKey = Boolean((localStorage.getItem(STORAGE_KEY_API) || "").trim());
+
+  MODEL_CATALOG.forEach((item) => {
+    const localM = store.models[item.id] || {};
+    const workerM = state.workerStats[item.id] || {};
+    const localRpm = (localM.hits || []).filter((t) => now - t < 60_000).length;
+    const rpmUsed = hasPersonalKey ? localRpm : Math.max(localRpm, workerM.rpmUsed || 0);
+    const lastOk = localM.lastOk !== undefined && localM.lastOk !== null ? localM.lastOk : workerM.lastOk;
+    const lastStatus = localM.lastStatus || workerM.lastStatus;
+
+    let badgeClass = "ok";
+    let badgeText = item.freeAvailable ? "🟢 無料枠あり" : "🔴 無料枠 0";
+    if (lastOk === true) {
+      badgeClass = "ok";
+      badgeText = "🟢 利用確認済";
+    } else if (lastOk === false) {
+      if (lastStatus === 429) {
+        badgeClass = item.freeAvailable ? "warn" : "ng";
+        badgeText = item.freeAvailable ? "🟡 上限(429)" : "🔴 枠0(429)";
+      } else {
+        badgeClass = "ng";
+        badgeText = `🔴 不可(${lastStatus || "ERR"})`;
+      }
+    }
+
+    const pct = item.rpmLimit > 0 ? Math.min(100, Math.round((rpmUsed / item.rpmLimit) * 100)) : 100;
+    const barClass = item.rpmLimit === 0 ? "zero" : pct >= 80 ? "warn" : "";
+
+    const row = document.createElement("div");
+    row.className = `usage-row ${currentModel === item.id ? "selected" : ""}`;
+    row.innerHTML = `
+      <div class="usage-row-top">
+        <span>${item.id}</span>
+        <span class="pill-status ${badgeClass}">${badgeText}</span>
+      </div>
+      <div class="usage-row-meta">
+        <span>直近1分: ${rpmUsed} / ${item.rpmLimit} RPM</span>
+        <span>本日: ${localM.todayCount || 0}回</span>
+      </div>
+      <div class="usage-bar"><div class="usage-bar-fill ${barClass}" style="width:${pct}%"></div></div>
+    `;
+    row.addEventListener("click", () => {
+      $("gemini-model").value = item.id;
+      $("gemini-model-custom").classList.add("hidden");
+      localStorage.setItem(STORAGE_KEY_MODEL, item.id);
+      renderUsageMonitor();
+      toast(`モデルを ${item.id} に切り替えました`);
+    });
+    list.appendChild(row);
+  });
+}
+
 // ===== 初期化 =====
 window.addEventListener("DOMContentLoaded", async () => {
   if ("serviceWorker" in navigator) {
@@ -62,6 +242,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   state.engine = new DairiAvatarEngine($("viewport-canvas"));
+  populateModelSelect();
   bindTabs();
   bindStudioControls();
   bindCustomControls();
@@ -70,9 +251,39 @@ window.addEventListener("DOMContentLoaded", async () => {
   bindSettingsControls();
   syncFormFromRecipe(state.engine.recipe);
   initFirebase();
+  fetchWorkerStatus();
 });
 
-// ===== Firebase 初期化（Google / Apple / Email） =====
+function populateModelSelect() {
+  const sel = $("gemini-model");
+  sel.innerHTML = "";
+  const gAuto = document.createElement("optgroup");
+  gAuto.label = "⚡ おすすめ（自動フォールバック）";
+  const gFree = document.createElement("optgroup");
+  gFree.label = "🟢 無料枠あり（画像・テキスト解析）";
+  const gPaid = document.createElement("optgroup");
+  gPaid.label = "🔴 無料枠 0（有料キー向け・テスト用）";
+
+  MODEL_CATALOG.forEach((m) => {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.label;
+    if (m.group === "auto") gAuto.appendChild(opt);
+    else if (m.group === "free") gFree.appendChild(opt);
+    else gPaid.appendChild(opt);
+  });
+
+  const optCustom = document.createElement("option");
+  optCustom.value = "custom";
+  optCustom.textContent = "✏️ カスタムモデル名を自由入力...";
+
+  sel.appendChild(gAuto);
+  sel.appendChild(gFree);
+  sel.appendChild(gPaid);
+  sel.appendChild(optCustom);
+}
+
+// ===== Firebase 初期化 =====
 function initFirebase() {
   const configured = FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.includes("YOUR_");
   if (!configured) {
@@ -135,6 +346,7 @@ function bindTabs() {
       document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       $(`panel-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "settings") fetchWorkerStatus();
     });
   });
   $("btn-account").addEventListener("click", () => {
@@ -398,7 +610,7 @@ function toggleRecording() {
   toast("録画を開始しました（もう一度押すと停止・保存）");
 }
 
-// ===== Gemini BYOK 2Dイラスト→3D化 =====
+// ===== Gemini 2Dイラスト→3D化（共通Worker＋BYOKハイブリッド） =====
 function bindAIControls() {
   $("ai-image-input").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -436,8 +648,6 @@ function resizeImageToBase64(file, maxSide) {
   });
 }
 
-const SHARED_AI_PROXY_URL = "https://dairi-maker-ai.asterism1246.workers.dev";
-
 async function generateAvatarWithGemini() {
   const apiKey = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
   const extraPrompt = $("ai-extra-prompt").value.trim();
@@ -445,69 +655,53 @@ async function generateAvatarWithGemini() {
     return toast("2Dイラストを選ぶか、イメージ指示を入力してください");
   }
 
-  const model = localStorage.getItem(STORAGE_KEY_MODEL) || "gemini-3.8-flash";
+  const selectedModel = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
   const usePersonalKey = Boolean(apiKey);
   const btn = $("btn-ai-generate");
   const log = $("ai-log");
   btn.disabled = true;
   btn.textContent = "✨ Geminiがイラストを解析中...";
   log.classList.remove("hidden");
-  log.textContent = `${usePersonalKey ? "自分のAPIキー" : "共通AIサーバー"}（${model}）で特徴と配色を抽出しています...`;
+  log.textContent = `${usePersonalKey ? "自分のAPIキー" : "共通AIサーバー"}（${selectedModel}）で解析中...`;
 
   try {
-    let parsed;
+    let parsed, usedModel, usageMeta;
 
     if (usePersonalKey) {
-      // BYOK（自分のAPIキーが設定されている場合は直接呼び出し）
-      const systemPrompt = `あなたは2Dキャラクターイラストや説明文から3D VTuberアバターの設計JSONを作る専門家です。
-必ず次のJSONスキーマのみを厳密に返してください（マークダウンや余分な文章は不要）。
-{
-  "name": "日本語のキャラ名または代理名(15文字以内)",
-  "tagline": "キャラの雰囲気を表す短いフレーズ(25文字以内)",
-  "analysisNote": "イラストから読み取った特徴の簡潔な日本語コメント(80文字以内)",
-  "skinColor": "#HEX",
-  "blushColor": "#HEX",
-  "hairStyle": "short | wolf | bob | long | twintail | ponytail | spiky",
-  "bangsStyle": "parted | straight | side | asymmetric",
-  "hairColor": "#HEX",
-  "hairSubColor": "#HEX",
-  "ahoge": true または false,
-  "eyeShape": "round | sharp | droopy | cat",
-  "eyeColorLeft": "#HEX",
-  "eyeColorRight": "#HEX",
-  "eyeHighlightStyle": "circle | star | cyber | heart",
-  "outfitStyle": "cyber_jacket | hoodie | blazer | sailor | tshirt",
-  "outfitPrimaryColor": "#HEX",
-  "outfitSecondaryColor": "#HEX",
-  "outfitAccentColor": "#HEX",
-  "glasses": "none | underrim | round | square | cyber_visor",
-  "glassesColor": "#HEX",
-  "headwear": "none | headphones | cat_ears | fox_ears | halo | horns | ribbon",
-  "headwearColor": "#HEX",
-  "neckwear": "none | choker | scarf | tie",
-  "bgTheme": "cyber | studio | pastel | night",
-  "auraColor": "#HEX"
-}`;
-      const parts = [{ text: systemPrompt + (extraPrompt ? `\n追加のユーザー希望: ${extraPrompt}` : "") }];
+      const queue = selectedModel === "auto"
+        ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+        : [selectedModel];
+      const parts = [{ text: SYSTEM_PROMPT + (extraPrompt ? `\n追加のユーザー希望: ${extraPrompt}` : "") }];
       if (state.selectedImageB64) {
         parts.push({ inline_data: { mime_type: state.selectedImageMime, data: state.selectedImageB64 } });
       }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
-        })
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
-      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-      parsed = JSON.parse(cleaned);
+      let lastErr = "生成失敗";
+      for (const m of queue) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.45 }
+          })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok) {
+          const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+          parsed = JSON.parse(cleaned);
+          usedModel = m;
+          usageMeta = json.usageMetadata || null;
+          recordLocalUsage(m, true, 200, usageMeta);
+          break;
+        }
+        lastErr = json.error?.message || `HTTP ${res.status}`;
+        recordLocalUsage(m, false, res.status, null, lastErr);
+        if (selectedModel !== "auto") throw new Error(lastErr);
+      }
+      if (!parsed) throw new Error(lastErr);
     } else {
-      // 全員共通キー（Cloudflare Worker中継）
       const res = await fetch(SHARED_AI_PROXY_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -515,18 +709,26 @@ async function generateAvatarWithGemini() {
           imageBase64: state.selectedImageB64 || "",
           imageMime: state.selectedImageMime || "image/jpeg",
           extraPrompt,
-          model
+          model: selectedModel
         })
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await res.json().catch(() => ({}));
+      if (json.stats) state.workerStats = json.stats;
+      if (!res.ok) {
+        recordLocalUsage(selectedModel, false, res.status, null, json.error || `HTTP ${res.status}`);
+        throw new Error(json.error || `HTTP ${res.status}`);
+      }
       parsed = json.result;
+      usedModel = json.usedModel || selectedModel;
+      usageMeta = json.usage || null;
+      recordLocalUsage(usedModel, true, 200, usageMeta);
     }
 
     const { analysisNote, ...recipe } = parsed;
     state.engine.setRecipe(recipe);
     syncFormFromRecipe(state.engine.recipe);
-    log.textContent = `✅ 生成完了：「${state.engine.recipe.name}」\n${analysisNote || "3Dアバターに反映しました！マイ代理タブから保存できます。"}`;
+    const tokInfo = usageMeta?.totalTokenCount ? ` / ${usageMeta.totalTokenCount} tok` : "";
+    log.textContent = `✅ 生成完了：「${state.engine.recipe.name}」（使用: ${usedModel}${tokInfo}）\n${analysisNote || "3Dアバターに反映しました！マイ代理タブから保存できます。"}`;
     toast("Geminiで3Dアバターを生成しました！");
   } catch (err) {
     console.error(err);
@@ -535,6 +737,59 @@ async function generateAvatarWithGemini() {
   } finally {
     btn.disabled = false;
     btn.textContent = "✨ Geminiで3Dアバターを生成";
+  }
+}
+
+async function pingSelectedModel() {
+  const model = getSelectedModelId();
+  const apiKey = $("gemini-api-key").value.trim() || (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+  const out = $("ping-result");
+  const btn = $("btn-ping-model");
+  btn.disabled = true;
+  out.classList.remove("hidden");
+  out.textContent = `🧪 ${model} の疎通を確認中...`;
+
+  try {
+    const t0 = performance.now();
+    if (apiKey) {
+      const target = model === "auto" ? "gemini-3.8-flash" : model;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: "OK" }] }], generationConfig: { maxOutputTokens: 8 } })
+      });
+      const json = await res.json().catch(() => ({}));
+      const ms = Math.round(performance.now() - t0);
+      if (res.ok) {
+        recordLocalUsage(target, true, 200, json.usageMetadata);
+        out.textContent = `🟢 利用可能！\nモデル: ${target}（個人キー） / 応答: ${ms}ms`;
+      } else {
+        const msg = json.error?.message || `HTTP ${res.status}`;
+        recordLocalUsage(target, false, res.status, null, msg);
+        out.textContent = `🔴 利用不可（HTTP ${res.status}）\n${msg}`;
+      }
+    } else {
+      const res = await fetch(SHARED_AI_PROXY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ping", model })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json.stats) state.workerStats = json.stats;
+      const target = json.model || model;
+      if (res.ok && json.ok) {
+        recordLocalUsage(target, true, 200, json.usage);
+        out.textContent = `🟢 利用可能！\nモデル: ${target}（共通AI） / 応答: ${json.latencyMs || "-"}ms`;
+      } else {
+        recordLocalUsage(target, false, res.status, null, json.error || `HTTP ${res.status}`);
+        out.textContent = `🔴 利用不可（HTTP ${res.status}）\n${json.error || "エラー"}`;
+      }
+    }
+  } catch (err) {
+    out.textContent = `❌ 通信エラー: ${err.message}`;
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -623,7 +878,7 @@ function bindCustomControls() {
   });
 }
 
-// ===== 複数アバター保存（Firestore / LocalStorage） =====
+// ===== 複数アバター保存 =====
 function bindSlotControls() {
   $("btn-save-new").addEventListener("click", () => saveSlot(true));
   $("btn-save-overwrite").addEventListener("click", () => saveSlot(false));
@@ -741,11 +996,9 @@ function renderSlots() {
   });
 }
 
-// ===== 設定（認証ボタン・BYOK APIキー） =====
+// ===== 設定（認証・モデル選択・疎通テスト・使用量） =====
 function bindSettingsControls() {
-  $("btn-login-google").addEventListener("click", () => {
-    loginWithProvider(new GoogleAuthProvider());
-  });
+  $("btn-login-google").addEventListener("click", () => loginWithProvider(new GoogleAuthProvider()));
   $("btn-login-apple").addEventListener("click", () => {
     const apple = new OAuthProvider("apple.com");
     apple.addScope("email");
@@ -760,9 +1013,7 @@ function bindSettingsControls() {
     try {
       await signInWithEmailAndPassword(state.auth, email, pw);
       toast("ログインしました！");
-    } catch (e) {
-      toast(`ログイン失敗: ${e.code}`);
-    }
+    } catch (e) { toast(`ログイン失敗: ${e.code}`); }
   });
   $("btn-signup-email").addEventListener("click", async () => {
     if (!state.firebaseReady) return toast("Firebase設定が未完了です");
@@ -772,9 +1023,7 @@ function bindSettingsControls() {
     try {
       await createUserWithEmailAndPassword(state.auth, email, pw);
       toast("アカウントを作成してログインしました！");
-    } catch (e) {
-      toast(`登録失敗: ${e.code}`);
-    }
+    } catch (e) { toast(`登録失敗: ${e.code}`); }
   });
   $("btn-reset-pw").addEventListener("click", async () => {
     if (!state.firebaseReady) return toast("Firebase設定が未完了です");
@@ -783,9 +1032,7 @@ function bindSettingsControls() {
     try {
       await sendPasswordResetEmail(state.auth, email);
       toast("パスワード再設定メールを送信しました");
-    } catch (e) {
-      toast(`送信失敗: ${e.code}`);
-    }
+    } catch (e) { toast(`送信失敗: ${e.code}`); }
   });
   $("btn-logout").addEventListener("click", async () => {
     if (state.auth) await signOut(state.auth);
@@ -793,32 +1040,46 @@ function bindSettingsControls() {
     toast("ログアウトしました");
   });
 
-  // BYOK 設定読み込み
+  // APIキー＆モデル設定読み込み
   $("gemini-api-key").value = localStorage.getItem(STORAGE_KEY_API) || "";
-  const savedModel = localStorage.getItem(STORAGE_KEY_MODEL) || "gemini-3.8-flash";
-  const presets = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-argon"];
-  if (presets.includes(savedModel)) {
+  const savedModel = localStorage.getItem(STORAGE_KEY_MODEL) || "auto";
+  const catalogIds = MODEL_CATALOG.map((m) => m.id);
+  if (catalogIds.includes(savedModel)) {
     $("gemini-model").value = savedModel;
   } else {
     $("gemini-model").value = "custom";
     $("gemini-model-custom").value = savedModel;
     $("gemini-model-custom").classList.remove("hidden");
   }
+
   $("gemini-model").addEventListener("change", (e) => {
     $("gemini-model-custom").classList.toggle("hidden", e.target.value !== "custom");
   });
+
   $("btn-save-api").addEventListener("click", () => {
     const key = $("gemini-api-key").value.trim();
-    const model = $("gemini-model").value === "custom"
-      ? ($("gemini-model-custom").value.trim() || "gemini-3.8-flash")
-      : $("gemini-model").value;
+    const model = getSelectedModelId();
     localStorage.setItem(STORAGE_KEY_API, key);
     localStorage.setItem(STORAGE_KEY_MODEL, model);
-    toast("Gemini設定をこの端末に保存しました");
+    renderUsageMonitor();
+    toast(key ? `個人APIキー＆${model} を保存しました` : `共通AI（${model}）に設定しました`);
   });
+
   $("btn-clear-api").addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY_API);
     $("gemini-api-key").value = "";
-    toast("APIキーを削除しました");
+    renderUsageMonitor();
+    toast("APIキーを削除し、共通AIモードに戻しました");
+  });
+
+  $("btn-ping-model").addEventListener("click", pingSelectedModel);
+  $("btn-refresh-usage").addEventListener("click", () => {
+    fetchWorkerStatus();
+    toast("使用量モニターを更新しました");
+  });
+  $("btn-reset-local-usage").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY_USAGE);
+    renderUsageMonitor();
+    toast("端末内の使用履歴をリセットしました");
   });
 }

@@ -20,11 +20,9 @@
 </head>
 <body>
   <div id="app">
-    <!-- 3D ビューポート -->
     <main id="stage-wrap">
       <canvas id="viewport-canvas"></canvas>
 
-      <!-- 上部フローティングバー -->
       <header class="top-bar">
         <div class="brand-chip">
           <span class="brand-dot"></span>
@@ -43,17 +41,14 @@
         </div>
       </header>
 
-      <!-- ステータス表示 -->
       <div id="status-badge" class="status-badge">ドラッグで視点操作・カメラ/マイクで連動</div>
 
-      <!-- カメラPiPプレビュー (iOS Safari必須属性付き) -->
       <div id="cam-pip" class="cam-pip hidden">
         <video id="cam-video" autoplay playsinline muted></video>
         <span class="pip-label">TRACKING</span>
       </div>
     </main>
 
-    <!-- コントロールパネル -->
     <aside id="control-dock">
       <nav class="tab-bar">
         <button class="tab-btn active" data-tab="studio">🎥 スタジオ</button>
@@ -111,8 +106,11 @@
 
         <!-- 2. AI 3D化タブ -->
         <section id="panel-ai" class="panel">
-          <div class="section-title">2Dイラストから3Dアバター生成（共通AI対応）</div>
-          <div class="card">
+          <div class="row-between">
+            <div class="section-title" style="margin:0;">2Dイラストから3Dアバター生成</div>
+            <span id="ai-active-mode-badge" class="badge-mini">共通AI</span>
+          </div>
+          <div class="card" style="margin-top:8px;">
             <p class="hint">自分の立ち絵・代理イラストを選ぶと、Geminiが髪型・目・服装・アクセ・雰囲気を解析して動く3Dアバターに組み上げます。</p>
             <label id="ai-dropzone" class="dropzone" for="ai-image-input">
               <img id="ai-preview-img" class="hidden" alt="プレビュー" />
@@ -139,7 +137,7 @@
             <button id="btn-random-avatar" class="mini-btn">🎲 ランダム</button>
           </div>
 
-          <div class="card">
+          <div class="card" style="margin-top:8px;">
             <div class="form-grid">
               <label>代理の名前<input id="c-name" type="text" maxlength="24" /></label>
               <label>ひとこと設定<input id="c-tagline" type="text" maxlength="40" /></label>
@@ -266,7 +264,7 @@
         <section id="panel-settings" class="panel">
           <div class="section-title">アカウント＆クラウド同期（Firebase）</div>
           <div id="firebase-warn" class="warn-box hidden">
-            Firebase設定が未入力のため、現在はゲスト（端末内ローカル保存）モードです。ColabのCell 1にFirebase設定を貼り付けて再実行するとクラウドログインが使えます。
+            Firebase設定が未入力のため、現在はゲスト（端末内ローカル保存）モードです。
           </div>
 
           <div id="auth-logged-out" class="card">
@@ -295,24 +293,38 @@
             <button id="btn-logout" class="danger-btn full" style="margin-top:10px;">ログアウト</button>
           </div>
 
-          <div class="section-title">Gemini API 設定（任意・共通AI利用可）</div>
+          <div class="section-title">Gemini AI モデル＆API設定（共通AI対応）</div>
           <div class="card">
-            <p class="hint">通常は空欄のまま（全員共通AI）でそのまま使えます。混雑時や自分専用枠で使いたい場合のみ、Google AI StudioのAPIキーを入力してください（端末内のみ保存）。</p>
-            <label class="field-label">Gemini API キー
-              <input id="gemini-api-key" type="password" placeholder="AIza..." />
+            <p class="hint">APIキー空欄のまま「全員共通AI」を使えます。自分専用のキー（有料枠含む）を使いたい場合のみ下に入力してください。</p>
+            <label class="field-label">Gemini API キー（空欄＝共通AI）
+              <input id="gemini-api-key" type="password" placeholder="空欄なら共通AIを使用（AIza...）" />
             </label>
-            <label class="field-label">使用モデル
-              <select id="gemini-model">
-                <option value="gemini-3.8-flash">gemini-3.8-flash（推奨・高速＆高精度）</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（軽量・低コスト）</option>
-                <option value="gemini-4-argon">gemini-4-argon（高性能）</option>
-                <option value="custom">カスタムモデル名を指定...</option>
-              </select>
+            <label class="field-label">使用モデル（全モデル選択可能）
+              <select id="gemini-model"></select>
             </label>
-            <input id="gemini-model-custom" class="hidden" type="text" placeholder="モデルIDを入力（例: gemini-3.8-flash）" style="margin-top:6px;" />
+            <input id="gemini-model-custom" class="hidden" type="text" placeholder="カスタムモデルID（例: gemini-3.8-flash）" style="margin-top:6px;" />
             <div class="btn-row" style="margin-top:10px;">
               <button id="btn-save-api" class="primary-btn">保存する</button>
+              <button id="btn-ping-model" class="secondary-btn">🧪 使えるかテスト</button>
               <button id="btn-clear-api" class="danger-btn">キー削除</button>
+            </div>
+            <div id="ping-result" class="ai-log hidden"></div>
+          </div>
+
+          <div class="row-between" style="margin-top:14px;">
+            <div class="section-title" style="margin:0;">モデル使用量＆稼働モニター</div>
+            <button id="btn-refresh-usage" class="mini-btn">🔄 更新</button>
+          </div>
+          <div class="card" style="margin-top:8px;">
+            <div class="usage-summary">
+              <div><small>本日の生成回数</small><strong id="stat-today-reqs">0 回</strong></div>
+              <div><small>本日の消費トークン</small><strong id="stat-today-tokens">0 tok</strong></div>
+              <div><small>接続モード</small><strong id="stat-conn-mode">共通AI</strong></div>
+            </div>
+            <div id="model-usage-list" class="usage-list"></div>
+            <div class="row-between" style="margin-top:10px;">
+              <a class="link-btn" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">📊 AI Studioで正確な公式枠を見る ↗</a>
+              <button id="btn-reset-local-usage" class="link-btn" style="color:#94a3b8;">履歴リセット</button>
             </div>
           </div>
         </section>
